@@ -154,7 +154,7 @@ internal sealed class RawHidJoysticks : IDisposable
 
     private static Device? TryCreate(nint handle)
     {
-        string path = ReadDeviceName(handle);
+        string path = RawInputInfo.ReadDeviceName(handle);
         if (path.Length == 0 || path.Contains("IG_", StringComparison.OrdinalIgnoreCase)) return null; // XInput : traité à part
 
         // Données préanalysées du descripteur HID (nécessaires à HidP_*).
@@ -196,37 +196,11 @@ internal sealed class RawHidJoysticks : IDisposable
                 Axes = [.. axes], Hat = hat,
                 Switch = SwitchProDecoder.Supports(vid, pid) ? new SwitchProDecoder($"{vid}_{pid}") : null,
             };
-            d.Name = ReadProductName(path) is { Length: > 0 } name ? name : $"Joystick {d.Id}";
+            d.Name = RawInputInfo.ReadProductName(path) is { Length: > 0 } name ? name : $"Joystick {d.Id}";
             keep = true;
             return d;
         }
         finally { if (!keep) Marshal.FreeHGlobal(pre); }
-    }
-
-    private static string ReadDeviceName(nint handle)
-    {
-        uint chars = 0;
-        Native.GetRawInputDeviceInfoW(handle, Native.RIDI_DEVICENAME, 0, ref chars);
-        if (chars == 0) return "";
-        nint buf = Marshal.AllocHGlobal((int)chars * 2);
-        try
-        {
-            return Native.GetRawInputDeviceInfoW(handle, Native.RIDI_DEVICENAME, buf, ref chars) == uint.MaxValue
-                ? "" : Marshal.PtrToStringUni(buf) ?? "";
-        }
-        finally { Marshal.FreeHGlobal(buf); }
-    }
-
-    private static string ReadProductName(string path)
-    {
-        nint h = Native.CreateFileW(path, 0, 3 /* lecture+écriture partagées */, 0, 3 /* OPEN_EXISTING */, 0, 0);
-        if (h == Native.INVALID_HANDLE_VALUE || h == 0) return "";
-        try
-        {
-            var buf = new char[126];
-            return Native.HidD_GetProductString(h, buf, (uint)buf.Length * 2) ? new string(buf).TrimEnd('\0').Trim() : "";
-        }
-        finally { Native.CloseHandle(h); }
     }
 
     // ---------- Messages ----------
@@ -234,6 +208,7 @@ internal sealed class RawHidJoysticks : IDisposable
     /// <summary>WM_INPUT_DEVICE_CHANGE : branchement ou retrait à chaud.</summary>
     public void OnDeviceChange(nint wParam, nint lParam)
     {
+        if (_hwnd == 0) return; // non enregistré : la notification vient d'un autre lecteur Raw Input (télécommandes)
         // GIDC_ARRIVAL : un handle déjà connu est d'abord retiré proprement (données préanalysées libérées, touches relâchées).
         if (wParam == 1) { Remove(lParam, notify: false); _devices.Remove(lParam); GetDevice(lParam); PublishDevices(); }
         else if (wParam == 2) Remove(lParam, notify: true);                                  // GIDC_REMOVAL

@@ -16,7 +16,13 @@ public static class ButtonKeyNames
         "BrowserBack", "BrowserForward", "BrowserRefresh", "BrowserHome",
         "Left", "Right", "Up", "Down", "Space", "Enter", "NumEnter", "Escape", "Backspace", "PageUp", "PageDown",
         "Home", "End", "Insert", "Delete", "Play",
+        // Télécommandes HID (Consumer Control / Téléphonie, voir ConsumerUsageNames)
+        "Power", "Menu", "MenuPick", "MenuUp", "MenuDown", "MenuLeft", "MenuRight", "MenuEscape", "Pause", "FastForward", "Rewind",
+        "PhoneHook", "PhoneFlash", "PhoneMute",
     ];
+
+    /// <summary>Usages de télécommande sans nom propre : « Consumer040 », « Phone2A », « System81 » → « Touche de télécommande 0x040 ».</summary>
+    private static readonly string[] RemoteCodePrefixes = ["Consumer", "Phone", "System"];
 
     private static readonly HashSet<string> Pad =
     [
@@ -56,7 +62,12 @@ public static class ButtonKeyNames
         if (key.IsKeyboard)
         {
             var n = key.Id[ButtonKey.KeyboardPrefix.Length..];
-            return Keyboard.Contains(n) ? Loc.Get("Kbd_" + n) : n;
+            if (Keyboard.Contains(n)) return Loc.Get("Kbd_" + n);
+            foreach (var prefix in RemoteCodePrefixes)
+                if (n.Length > prefix.Length && n.StartsWith(prefix, StringComparison.Ordinal)
+                    && n.AsSpan(prefix.Length).ToString().All(Uri.IsHexDigit))
+                    return Loc.Format("Fmt_RemoteCode", "0x" + n[prefix.Length..]);
+            return n;
         }
         if (key.IsPad)
         {

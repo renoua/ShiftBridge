@@ -204,6 +204,10 @@ public class LocalizationTests
         {
             Assert.Equal("Clavier : Piste suivante", ButtonKeyNames.Label(ButtonKey.Keyboard("MediaNextTrack")));
             Assert.Equal("Joy-Con (G) : +", ButtonKeyNames.Label(ButtonKey.Joystick("057E_2006", "Plus")));
+            Assert.Equal("Décrocher / raccrocher", ButtonKeyNames.Short(ButtonKey.Keyboard("PhoneHook")));
+            Assert.Equal("Touche de télécommande 0x040", ButtonKeyNames.Short(ButtonKey.Keyboard("Consumer040")));
+            Assert.Equal("Touche de télécommande 0x81", ButtonKeyNames.Short(ButtonKey.Keyboard("System81")));
+            Assert.Equal("Consumer", ButtonKeyNames.Short(ButtonKey.Keyboard("Consumer"))); // sans code : nom brut
         });
     }
 

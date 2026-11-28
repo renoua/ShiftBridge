@@ -13,7 +13,7 @@ namespace ShiftBridge.Platform.Windows.Input;
 /// </summary>
 public sealed class WindowsLocalInputProvider : ILocalInputProvider
 {
-    private const uint WmApply = Native.WM_APP + 1, WmQuit = Native.WM_APP + 2;
+    private const uint WmApply = Native.WM_APP + 1, WmQuit = Native.WM_APP + 2, WmInventory = Native.WM_APP + 3;
     private const string KeyboardSource = "kbd";
 
     private readonly InputAggregator _aggregator = new();
@@ -30,6 +30,8 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     private KeyboardHook? _hook;
     private XInputPoller? _xinput;
     private RawHidJoysticks? _joysticks;
+    private RawHidRemotes? _remotes;
+    private long _lastInventoryTick = long.MinValue / 2;
     private volatile bool _wantKeyboard, _wantGamepads, _disposed;
     private IReadOnlySet<ButtonKey> _bound = new HashSet<ButtonKey>();
     private bool _suppress = true;
@@ -53,7 +55,17 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
 
     public IReadOnlyList<LocalInputDevice> Devices { get { lock (_devicesLock) return _devices; } }
 
-    public bool CaptureNext { get => _captureNext; set => _captureNext = value; }
+    public bool CaptureNext
+    {
+        get => _captureNext;
+        set
+        {
+            _captureNext = value;
+            // Capture d'une touche : on note ce que Windows voit des entrées. Si la touche n'arrive jamais, le rapport de
+            // diagnostic dira si la télécommande existe, et sous quelle forme (clavier, souris, télécommande…).
+            if (value) Post(WmInventory);
+        }
+    }
 
     public bool CanVibrate => _xinput?.ConnectedSlots.Count > 0;
 
@@ -101,6 +113,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
             _hook.SetBound(_bound, _suppress);
             _xinput = new XInputPoller(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m));
             _joysticks = new RawHidJoysticks(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m));
+            _remotes = new RawHidRemotes(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), () => _captureNext);
         }
         finally { _ready.Set(); }
         if (_hwnd == 0) return;
@@ -121,8 +134,15 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
             {
                 case WmApply: Apply(); return 0;
                 case WmQuit: Shutdown(); Native.DestroyWindow(hwnd); return 0;
-                case Native.WM_INPUT: _joysticks?.OnInput(lParam); break; // puis DefWindowProc (obligatoire)
-                case Native.WM_INPUT_DEVICE_CHANGE: _joysticks?.OnDeviceChange(wParam, lParam); return 0;
+                case WmInventory: LogInventory(); return 0;
+                case Native.WM_INPUT: // puis DefWindowProc (obligatoire)
+                    _remotes?.OnInput(lParam);
+                    _joysticks?.OnInput(lParam);
+                    break;
+                case Native.WM_INPUT_DEVICE_CHANGE:
+                    _remotes?.OnDeviceChange(wParam, lParam);
+                    _joysticks?.OnDeviceChange(wParam, lParam);
+                    return 0;
                 case Native.WM_DESTROY: Native.PostQuitMessage(0); return 0;
             }
         }
@@ -146,6 +166,14 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
             Log?.Invoke("Clavier : écoute désactivée.");
         }
 
+        // Télécommandes HID (multimédia, présentation, mains libres) : même option que le clavier.
+        if (_wantKeyboard && _remotes is { IsRegistered: false } r)
+        {
+            r.Register(_hwnd);
+            LogInventory();
+        }
+        else if (!_wantKeyboard) _remotes?.Unregister();
+
         if (_wantGamepads)
         {
             _xinput?.Start();
@@ -167,9 +195,20 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         RefreshDevices();
     }
 
+    /// <summary>Liste des entrées vues par Windows dans le journal (au plus une fois toutes les 10 s).</summary>
+    private void LogInventory()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastInventoryTick < 10_000) return;
+        _lastInventoryTick = now;
+        var lines = RawInputInfo.Inventory();
+        Log?.Invoke($"Entrées vues par Windows ({lines.Count}) :" + string.Concat(lines.Select(l => Environment.NewLine + "  " + l)));
+    }
+
     private void Shutdown()
     {
         _hook?.Dispose();
+        _remotes?.Dispose();
         _xinput?.Dispose();
         _joysticks?.Dispose();
     }
@@ -215,7 +254,11 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     private void RefreshDevices()
     {
         var list = new List<LocalInputDevice>();
-        if (_wantKeyboard) list.Add(new LocalInputDevice("kbd", "Clavier", LocalInputKind.Keyboard, false));
+        if (_wantKeyboard)
+        {
+            list.Add(new LocalInputDevice("kbd", "Clavier", LocalInputKind.Keyboard, false));
+            list.AddRange(_remotes?.Devices ?? []);
+        }
         if (_wantGamepads)
         {
             foreach (var slot in _xinput?.ConnectedSlots ?? [])

@@ -56,7 +56,7 @@ internal static class Native
 
     public const uint RIDEV_REMOVE = 0x01, RIDEV_INPUTSINK = 0x100, RIDEV_DEVNOTIFY = 0x2000;
     public const uint RID_INPUT = 0x10000003;
-    public const uint RIDI_PREPARSEDDATA = 0x20000005, RIDI_DEVICENAME = 0x20000007;
+    public const uint RIDI_PREPARSEDDATA = 0x20000005, RIDI_DEVICENAME = 0x20000007, RIDI_DEVICEINFO = 0x2000000B;
     public const uint RIM_TYPEHID = 2;
 
     [StructLayout(LayoutKind.Sequential)]

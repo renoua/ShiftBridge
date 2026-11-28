@@ -86,6 +86,21 @@
   <data name="Kbd_Insert" xml:space="preserve"><value>Ins</value></data>
   <data name="Kbd_Delete" xml:space="preserve"><value>Del</value></data>
   <data name="Kbd_Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Kbd_Power" xml:space="preserve"><value>Power</value></data>
+  <data name="Kbd_Menu" xml:space="preserve"><value>Menu</value></data>
+  <data name="Kbd_MenuPick" xml:space="preserve"><value>Menu: select</value></data>
+  <data name="Kbd_MenuUp" xml:space="preserve"><value>Menu: up</value></data>
+  <data name="Kbd_MenuDown" xml:space="preserve"><value>Menu: down</value></data>
+  <data name="Kbd_MenuLeft" xml:space="preserve"><value>Menu: left</value></data>
+  <data name="Kbd_MenuRight" xml:space="preserve"><value>Menu: right</value></data>
+  <data name="Kbd_MenuEscape" xml:space="preserve"><value>Menu: back</value></data>
+  <data name="Kbd_Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Kbd_FastForward" xml:space="preserve"><value>Fast forward</value></data>
+  <data name="Kbd_Rewind" xml:space="preserve"><value>Rewind</value></data>
+  <data name="Kbd_PhoneHook" xml:space="preserve"><value>Answer / hang up</value></data>
+  <data name="Kbd_PhoneFlash" xml:space="preserve"><value>Phone: flash</value></data>
+  <data name="Kbd_PhoneMute" xml:space="preserve"><value>Phone: mute</value></data>
+  <data name="Fmt_RemoteCode" xml:space="preserve"><value>Remote key {0}</value></data>
   <data name="Pad_LT" xml:space="preserve"><value>Left trigger (LT)</value></data>
   <data name="Pad_RT" xml:space="preserve"><value>Right trigger (RT)</value></data>
   <data name="Pad_LB" xml:space="preserve"><value>Left bumper (LB)</value></data>
@@ -186,7 +201,7 @@
   <data name="Capture_EnableFirst" xml:space="preserve"><value>Enable the keyboard or game controllers first (Devices page).</value></data>
   <data name="Capture_PressKey" xml:space="preserve"><value>Press a key or button… (the keyboard is suspended during capture)</value></data>
   <data name="Capture_PressPad" xml:space="preserve"><value>Press a controller button…</value></data>
-  <data name="Capture_Timeout" xml:space="preserve"><value>No key detected.</value></data>
+  <data name="Capture_Timeout" xml:space="preserve"><value>No key detected. If a remote does not respond, send the diagnostic report (Settings): it lists what Windows sees of your devices.</value></data>
   <data name="Capture_AlreadyAssigned" xml:space="preserve"><value>{0} is already assigned.</value></data>
   <data name="Capture_Added" xml:space="preserve"><value>{0} added: choose its action.</value></data>
   <data name="Ble_Unavailable" xml:space="preserve"><value>Unavailable: this Bluetooth adapter cannot act as a peripheral. Use “Wi-Fi / local network” instead.</value></data>
@@ -510,7 +525,7 @@
   <data name="Buttons_Reset" xml:space="preserve"><value>Reset</value></data>
   <data name="Buttons_Intro" xml:space="preserve"><value>Choose the action for each button. The indicator lights up when you press it.</value></data>
   <data name="Buttons_Cancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="Buttons_Help" xml:space="preserve"><value>Keyboard: prefer keys you don't use elsewhere (F13 to F24, media keys, presentation remote). An assigned key is swallowed: it no longer reaches other applications. Game controllers: they cannot be hidden, turn them off in the controlled application to avoid a double trigger.</value></data>
+  <data name="Buttons_Help" xml:space="preserve"><value>Keyboard: prefer keys you don't use elsewhere (F13 to F24, media keys, presentation remote). An assigned key is swallowed: it no longer reaches other applications. Game controllers: they cannot be hidden, turn them off in the controlled application to avoid a double trigger. Media remotes: some keys (volume, playback) still act on Windows.</value></data>
   <data name="Buttons_Repeat" xml:space="preserve"><value>Repeat</value></data>
   <data name="Buttons_RepeatTip" xml:space="preserve"><value>Repeats the gear shift while the button is held down</value></data>
   <data name="Buttons_Remove" xml:space="preserve"><value>Remove this button</value></data>

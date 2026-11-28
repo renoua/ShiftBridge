@@ -86,6 +86,21 @@
   <data name="Kbd_Insert" xml:space="preserve"><value>Inser</value></data>
   <data name="Kbd_Delete" xml:space="preserve"><value>Suppr</value></data>
   <data name="Kbd_Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Kbd_Power" xml:space="preserve"><value>Marche / arrêt</value></data>
+  <data name="Kbd_Menu" xml:space="preserve"><value>Menu</value></data>
+  <data name="Kbd_MenuPick" xml:space="preserve"><value>Menu : valider</value></data>
+  <data name="Kbd_MenuUp" xml:space="preserve"><value>Menu : haut</value></data>
+  <data name="Kbd_MenuDown" xml:space="preserve"><value>Menu : bas</value></data>
+  <data name="Kbd_MenuLeft" xml:space="preserve"><value>Menu : gauche</value></data>
+  <data name="Kbd_MenuRight" xml:space="preserve"><value>Menu : droite</value></data>
+  <data name="Kbd_MenuEscape" xml:space="preserve"><value>Menu : retour</value></data>
+  <data name="Kbd_Pause" xml:space="preserve"><value>Pause</value></data>
+  <data name="Kbd_FastForward" xml:space="preserve"><value>Avance rapide</value></data>
+  <data name="Kbd_Rewind" xml:space="preserve"><value>Retour rapide</value></data>
+  <data name="Kbd_PhoneHook" xml:space="preserve"><value>Décrocher / raccrocher</value></data>
+  <data name="Kbd_PhoneFlash" xml:space="preserve"><value>Téléphone : double appel</value></data>
+  <data name="Kbd_PhoneMute" xml:space="preserve"><value>Téléphone : muet</value></data>
+  <data name="Fmt_RemoteCode" xml:space="preserve"><value>Touche de télécommande {0}</value></data>
   <data name="Pad_LT" xml:space="preserve"><value>Gâchette gauche (LT)</value></data>
   <data name="Pad_RT" xml:space="preserve"><value>Gâchette droite (RT)</value></data>
   <data name="Pad_LB" xml:space="preserve"><value>Bumper gauche (LB)</value></data>
@@ -186,7 +201,7 @@
   <data name="Capture_EnableFirst" xml:space="preserve"><value>Activez d'abord le clavier ou les manettes de jeu (page Appareils).</value></data>
   <data name="Capture_PressKey" xml:space="preserve"><value>Appuyez sur une touche ou un bouton… (le clavier est suspendu pendant la capture)</value></data>
   <data name="Capture_PressPad" xml:space="preserve"><value>Appuyez sur un bouton de la manette…</value></data>
-  <data name="Capture_Timeout" xml:space="preserve"><value>Aucune touche détectée.</value></data>
+  <data name="Capture_Timeout" xml:space="preserve"><value>Aucune touche détectée. Si une télécommande ne réagit pas, envoyez le rapport de diagnostic (Réglages) : il liste ce que Windows voit de vos appareils.</value></data>
   <data name="Capture_AlreadyAssigned" xml:space="preserve"><value>{0} est déjà assignée.</value></data>
   <data name="Capture_Added" xml:space="preserve"><value>{0} ajoutée : choisissez son action.</value></data>
   <data name="Ble_Unavailable" xml:space="preserve"><value>Non disponible : cet adaptateur Bluetooth ne peut pas être périphérique. Utilisez plutôt « Wi-Fi / réseau local ».</value></data>
@@ -510,7 +525,7 @@
   <data name="Buttons_Reset" xml:space="preserve"><value>Réinitialiser</value></data>
   <data name="Buttons_Intro" xml:space="preserve"><value>Choisissez l'action de chaque touche. Le voyant s'allume quand vous appuyez.</value></data>
   <data name="Buttons_Cancel" xml:space="preserve"><value>Annuler</value></data>
-  <data name="Buttons_Help" xml:space="preserve"><value>Clavier : préférez des touches que vous n'utilisez pas ailleurs (F13 à F24, touches média, télécommande de présentation). Une touche assignée est avalée : elle n'atteint plus les autres applications. Manettes de jeu : elles ne peuvent pas être masquées, désactivez-les dans l'application pilotée pour éviter un double déclenchement.</value></data>
+  <data name="Buttons_Help" xml:space="preserve"><value>Clavier : préférez des touches que vous n'utilisez pas ailleurs (F13 à F24, touches média, télécommande de présentation). Une touche assignée est avalée : elle n'atteint plus les autres applications. Manettes de jeu : elles ne peuvent pas être masquées, désactivez-les dans l'application pilotée pour éviter un double déclenchement. Télécommandes multimédia : certaines touches (volume, lecture) agissent quand même sur Windows.</value></data>
   <data name="Buttons_Repeat" xml:space="preserve"><value>Répéter</value></data>
   <data name="Buttons_RepeatTip" xml:space="preserve"><value>Répète la vitesse tant que la touche reste enfoncée</value></data>
   <data name="Buttons_Remove" xml:space="preserve"><value>Retirer cette touche</value></data>
