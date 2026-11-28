@@ -12,7 +12,7 @@ namespace ShiftBridge.Platform.Windows.Input;
 internal sealed class RawHidJoysticks : IDisposable
 {
     private const ushort PageGenericDesktop = 0x01, PageButton = 0x09;
-    private const ushort UsageJoystick = 0x04, UsageGamepad = 0x05, UsageHat = 0x39;
+    private const ushort UsageJoystick = 0x04, UsageGamepad = 0x05, UsageMultiAxis = 0x08, UsageHat = 0x39;
     private static readonly string[] AxisNames = ["X", "Y", "Z", "Rx", "Ry", "Rz"]; // usages 0x30..0x35
 
     private sealed class Axis
@@ -28,6 +28,7 @@ internal sealed class RawHidJoysticks : IDisposable
     {
         public nint Handle; public string Path = ""; public string Id = ""; public string Name = "";
         public nint Preparsed; public int ReportLength;
+        public bool HasProductName;
         public uint MaxButtons;
         public Axis[] Axes = [];
         public (int Min, int Max)? Hat;
@@ -64,12 +65,15 @@ internal sealed class RawHidJoysticks : IDisposable
     private readonly Action<List<ButtonEvent>> _enqueue;
     private readonly Action _devicesChanged;
     private readonly Action<string> _log;
+    private readonly Action<Action> _onWindowThread;
     private readonly Dictionary<nint, Device?> _devices = []; // null = périphérique examiné et ignoré
     private nint _hwnd;
 
-    public RawHidJoysticks(InputAggregator aggregator, Action<List<ButtonEvent>> enqueue, Action devicesChanged, Action<string> log)
+    /// <param name="onWindowThread">Exécute une action sur le fil de la fenêtre de messages (retour d'une recherche asynchrone).</param>
+    public RawHidJoysticks(InputAggregator aggregator, Action<List<ButtonEvent>> enqueue, Action devicesChanged, Action<string> log,
+        Action<Action> onWindowThread)
     {
-        _aggregator = aggregator; _enqueue = enqueue; _devicesChanged = devicesChanged; _log = log;
+        _aggregator = aggregator; _enqueue = enqueue; _devicesChanged = devicesChanged; _log = log; _onWindowThread = onWindowThread;
     }
 
     private volatile LocalInputDevice[] _snapshot = [];
@@ -87,6 +91,7 @@ internal sealed class RawHidJoysticks : IDisposable
         {
             new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageJoystick, Flags = flags, Target = hwnd },
             new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageGamepad, Flags = flags, Target = hwnd },
+            new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageMultiAxis, Flags = flags, Target = hwnd },
         };
         if (!Native.RegisterRawInputDevices(regs, (uint)regs.Length, (uint)Marshal.SizeOf<Native.RAWINPUTDEVICE>()))
             _log($"Raw Input : enregistrement des joysticks impossible (erreur {Marshal.GetLastWin32Error()}).");
@@ -100,6 +105,7 @@ internal sealed class RawHidJoysticks : IDisposable
         {
             new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageJoystick, Flags = Native.RIDEV_REMOVE },
             new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageGamepad, Flags = Native.RIDEV_REMOVE },
+            new Native.RAWINPUTDEVICE { UsagePage = PageGenericDesktop, Usage = UsageMultiAxis, Flags = Native.RIDEV_REMOVE },
         };
         Native.RegisterRawInputDevices(regs, (uint)regs.Length, (uint)Marshal.SizeOf<Native.RAWINPUTDEVICE>());
         _hwnd = 0;
@@ -148,8 +154,24 @@ internal sealed class RawHidJoysticks : IDisposable
         if (_devices.TryGetValue(handle, out var known)) return known;
         var device = TryCreate(handle);
         _devices[handle] = device;
-        if (device is not null) _log($"Joystick détecté : {device.Name} ({device.Id}).");
+        if (device is null) return null;
+        _log($"Joystick détecté : {device.Name} ({device.Id}).");
+        if (!device.HasProductName) _ = LookUpFriendlyNameAsync(device);
         return device;
+    }
+
+    /// <summary>Sans nom de produit HID (fréquent en Bluetooth) : le nom que Windows affiche pour l'appareil.</summary>
+    private async Task LookUpFriendlyNameAsync(Device d)
+    {
+        var name = await RawInputInfo.ReadFriendlyNameAsync(d.Path).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(name)) return;
+        _onWindowThread(() =>
+        {
+            if (!_devices.TryGetValue(d.Handle, out var current) || !ReferenceEquals(current, d)) return;
+            d.Name = name;
+            _log($"Joystick {d.Id} : nom Windows « {name} ».");
+            PublishDevices();
+        });
     }
 
     private static Device? TryCreate(nint handle)
@@ -166,7 +188,7 @@ internal sealed class RawHidJoysticks : IDisposable
         {
             if (Native.GetRawInputDeviceInfoW(handle, Native.RIDI_PREPARSEDDATA, pre, ref size) == uint.MaxValue) return null;
             if (Native.HidP_GetCaps(pre, out var caps) != Native.HIDP_STATUS_SUCCESS) return null;
-            if (caps.UsagePage != PageGenericDesktop || caps.Usage is not (UsageJoystick or UsageGamepad)) return null;
+            if (caps.UsagePage != PageGenericDesktop || caps.Usage is not (UsageJoystick or UsageGamepad or UsageMultiAxis)) return null;
 
             var axes = new List<Axis>();
             (int, int)? hat = null;
@@ -196,7 +218,9 @@ internal sealed class RawHidJoysticks : IDisposable
                 Axes = [.. axes], Hat = hat,
                 Switch = SwitchProDecoder.Supports(vid, pid) ? new SwitchProDecoder($"{vid}_{pid}") : null,
             };
-            d.Name = RawInputInfo.ReadProductName(path) is { Length: > 0 } name ? name : $"Joystick {d.Id}";
+            string product = RawInputInfo.ReadProductName(path);
+            d.HasProductName = product.Length > 0;
+            d.Name = d.HasProductName ? product : $"Joystick {d.Id}";
             keep = true;
             return d;
         }
@@ -301,8 +325,7 @@ internal sealed class RawHidJoysticks : IDisposable
                 if (!a.Ignored && a.Direction != 0) pressed.Add(d.Named(a.Name + (a.Direction > 0 ? "Plus" : "Minus")));
                 continue;
             }
-            long value = v;
-            if (a.Min < 0 && a.BitSize is > 0 and < 32 && (v & (1u << (a.BitSize - 1))) != 0) value = (int)(v | (~0u << a.BitSize));
+            long value = HidMapping.SignExtend(v, a.BitSize, a.Min);
             double norm = Math.Clamp((value - a.Min) / (double)(a.Max - a.Min), 0, 1);
 
             if (!a.Calibrated)

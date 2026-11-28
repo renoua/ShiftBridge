@@ -100,6 +100,12 @@
   <data name="Kbd_PhoneHook" xml:space="preserve"><value>Décrocher / raccrocher</value></data>
   <data name="Kbd_PhoneFlash" xml:space="preserve"><value>Téléphone : double appel</value></data>
   <data name="Kbd_PhoneMute" xml:space="preserve"><value>Téléphone : muet</value></data>
+  <data name="Kbd_Plus10" xml:space="preserve"><value>+10</value></data>
+  <data name="Kbd_Snapshot" xml:space="preserve"><value>Photo</value></data>
+  <data name="Kbd_MediaPlayer" xml:space="preserve"><value>Lecteur multimédia</value></data>
+  <data name="Kbd_Search" xml:space="preserve"><value>Recherche</value></data>
+  <data name="Kbd_PhoneRedial" xml:space="preserve"><value>Téléphone : rappel</value></data>
+  <data name="Kbd_PhoneDrop" xml:space="preserve"><value>Téléphone : raccrocher</value></data>
   <data name="Fmt_RemoteCode" xml:space="preserve"><value>Touche de télécommande {0}</value></data>
   <data name="Pad_LT" xml:space="preserve"><value>Gâchette gauche (LT)</value></data>
   <data name="Pad_RT" xml:space="preserve"><value>Gâchette droite (RT)</value></data>

@@ -18,7 +18,7 @@ public static class ButtonKeyNames
         "Home", "End", "Insert", "Delete", "Play",
         // Télécommandes HID (Consumer Control / Téléphonie, voir ConsumerUsageNames)
         "Power", "Menu", "MenuPick", "MenuUp", "MenuDown", "MenuLeft", "MenuRight", "MenuEscape", "Pause", "FastForward", "Rewind",
-        "PhoneHook", "PhoneFlash", "PhoneMute",
+        "PhoneHook", "PhoneFlash", "PhoneMute", "Plus10", "Snapshot", "MediaPlayer", "Search", "PhoneRedial", "PhoneDrop",
     ];
 
     /// <summary>Usages de télécommande sans nom propre : « Consumer040 », « Phone2A », « System81 » → « Touche de télécommande 0x040 ».</summary>

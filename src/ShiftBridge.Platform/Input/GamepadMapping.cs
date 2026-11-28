@@ -95,6 +95,16 @@ public static class HidMapping
     }
 
     /// <summary>
+    /// Valeur HID brute → entier signé : le champ fait <paramref name="bitSize"/> bits, et il est signé quand la plage logique
+    /// descend sous zéro (<paramref name="logicalMin"/> &lt; 0). Les autres valeurs sont rendues telles quelles.
+    /// </summary>
+    public static long SignExtend(uint raw, int bitSize, int logicalMin)
+    {
+        if (logicalMin >= 0 || bitSize is <= 0 or >= 32 || (raw & (1u << (bitSize - 1))) == 0) return raw;
+        return (int)(raw | (~0u << bitSize));
+    }
+
+    /// <summary>
     /// Axe analogique → -1 / 0 / +1 avec hystérésis. <paramref name="normalized"/> : valeur ramenée à 0..1 (centre = 0,5).
     /// Déclenche à ±0,25 du centre, relâche en dessous de ±0,10. <paramref name="current"/> = état précédent (-1, 0, +1).
     /// </summary>

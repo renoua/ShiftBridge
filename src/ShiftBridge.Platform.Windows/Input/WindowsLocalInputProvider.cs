@@ -13,7 +13,7 @@ namespace ShiftBridge.Platform.Windows.Input;
 /// </summary>
 public sealed class WindowsLocalInputProvider : ILocalInputProvider
 {
-    private const uint WmApply = Native.WM_APP + 1, WmQuit = Native.WM_APP + 2, WmInventory = Native.WM_APP + 3;
+    private const uint WmApply = Native.WM_APP + 1, WmQuit = Native.WM_APP + 2, WmInventory = Native.WM_APP + 3, WmRun = Native.WM_APP + 4;
     private const string KeyboardSource = "kbd";
 
     private readonly InputAggregator _aggregator = new();
@@ -31,6 +31,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     private XInputPoller? _xinput;
     private RawHidJoysticks? _joysticks;
     private RawHidRemotes? _remotes;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _windowActions = new();
     private long _lastInventoryTick = long.MinValue / 2;
     private volatile bool _wantKeyboard, _wantGamepads, _disposed;
     private IReadOnlySet<ButtonKey> _bound = new HashSet<ButtonKey>();
@@ -86,6 +87,14 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         _hook?.SetBound(keys, suppress);
     }
 
+    /// <summary>Exécute une action sur le fil de la fenêtre de messages (lecteurs Raw Input, qui n'y sont pas thread-safe).</summary>
+    private void RunOnWindowThread(Action action)
+    {
+        if (_disposed) return;
+        _windowActions.Enqueue(action);
+        Post(WmRun);
+    }
+
     private void Post(uint msg)
     {
         if (_hwnd != 0) Native.PostMessageW(_hwnd, msg, 0, 0);
@@ -112,8 +121,8 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
             _hook = new KeyboardHook(OnKey, () => _captureNext);
             _hook.SetBound(_bound, _suppress);
             _xinput = new XInputPoller(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m));
-            _joysticks = new RawHidJoysticks(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m));
-            _remotes = new RawHidRemotes(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), () => _captureNext);
+            _joysticks = new RawHidJoysticks(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), RunOnWindowThread);
+            _remotes = new RawHidRemotes(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), () => _captureNext, RunOnWindowThread);
         }
         finally { _ready.Set(); }
         if (_hwnd == 0) return;
@@ -135,6 +144,9 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
                 case WmApply: Apply(); return 0;
                 case WmQuit: Shutdown(); Native.DestroyWindow(hwnd); return 0;
                 case WmInventory: LogInventory(); return 0;
+                case WmRun:
+                    while (_windowActions.TryDequeue(out var action)) action();
+                    return 0;
                 case Native.WM_INPUT: // puis DefWindowProc (obligatoire)
                     _remotes?.OnInput(lParam);
                     _joysticks?.OnInput(lParam);
@@ -201,8 +213,16 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         long now = Environment.TickCount64;
         if (now - _lastInventoryTick < 10_000) return;
         _lastInventoryTick = now;
-        var lines = RawInputInfo.Inventory();
-        Log?.Invoke($"Entrées vues par Windows ({lines.Count}) :" + string.Concat(lines.Select(l => Environment.NewLine + "  " + l)));
+        // Hors du fil de la fenêtre : la recherche des noms Windows prend du temps, et ce fil porte aussi le hook clavier.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var lines = await RawInputInfo.InventoryAsync();
+                Log?.Invoke($"Entrées vues par Windows ({lines.Count}) :" + string.Concat(lines.Select(l => Environment.NewLine + "  " + l)));
+            }
+            catch (Exception ex) { Log?.Invoke($"Entrées locales : inventaire impossible ({ex.Message})."); }
+        });
     }
 
     private void Shutdown()

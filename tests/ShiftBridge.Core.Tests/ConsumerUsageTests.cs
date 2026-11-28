@@ -27,6 +27,31 @@ public class ConsumerUsageTests
         Assert.Equal("PhoneHook", ConsumerUsageNames.For(0x0B, 0x20));
         Assert.Equal("Phone2A", ConsumerUsageNames.For(0x0B, 0x2A));
         Assert.Equal("System81", ConsumerUsageNames.For(0x01, 0x81));
+        Assert.Equal("Snapshot", ConsumerUsageNames.For(0x0C, 0x65));
+        Assert.Equal("PhoneDrop", ConsumerUsageNames.For(0x0B, 0x26));
+        Assert.Equal("Btn03", ConsumerUsageNames.For(0x09, 3));
+    }
+
+    [Theory]
+    [InlineData(0xFFu, 8, -1, -1L)]   // 8 bits signés : 0xFF = −1
+    [InlineData(0x01u, 8, -1, 1L)]
+    [InlineData(0x03u, 2, -1, -1L)]   // 2 bits signés : 0b11 = −1
+    [InlineData(0x01u, 2, -1, 1L)]
+    [InlineData(0xFFu, 8, 0, 255L)]   // plage non signée : valeur inchangée
+    public void Hid_values_are_sign_extended_when_the_range_is_signed(uint raw, int bits, int min, long expected)
+    {
+        Assert.Equal(expected, HidMapping.SignExtend(raw, bits, min));
+    }
+
+    [Fact]
+    public void A_relative_volume_step_becomes_volume_up_or_down()
+    {
+        Assert.Equal("VolumeUp", ConsumerUsageNames.RelativeVolumeKey(1));
+        Assert.Equal("VolumeUp", ConsumerUsageNames.RelativeVolumeKey(3));
+        Assert.Equal("VolumeDown", ConsumerUsageNames.RelativeVolumeKey(-1));
+        Assert.Null(ConsumerUsageNames.RelativeVolumeKey(0));
+        // Même nom que la touche Volume + du clavier : une assignation existante reste valable.
+        Assert.Equal(KeyboardKeyNames.NameFor(0xAF), ConsumerUsageNames.RelativeVolumeKey(1));
     }
 
     [Fact]

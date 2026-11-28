@@ -19,18 +19,25 @@ internal sealed class RawHidRemotes : IDisposable
         (ConsumerUsageNames.PageGenericDesktop, 0x80),
         (ConsumerUsageNames.PageTelephony, 0x01),
         (ConsumerUsageNames.PageTelephony, 0x05),
+        (ConsumerUsageNames.PageTelephony, 0x06),       // pavé téléphonique
+        (ConsumerUsageNames.PageTelephony, 0x07),       // boutons programmables
+        (ConsumerUsageNames.PageGenericDesktop, 0x0D),  // boutons d'appareil portable
     ];
     private static readonly ushort[] Pages =
-        [ConsumerUsageNames.PageConsumer, ConsumerUsageNames.PageTelephony, ConsumerUsageNames.PageGenericDesktop];
+        [ConsumerUsageNames.PageConsumer, ConsumerUsageNames.PageTelephony, ConsumerUsageNames.PageGenericDesktop,
+         ConsumerUsageNames.PageButton];
 
     private sealed class Device
     {
-        public nint Handle; public string Id = ""; public string Name = ""; public nint Preparsed;
+        public nint Handle; public string Id = ""; public string Name = ""; public string Path = ""; public nint Preparsed;
+        public bool HasProductName;
         /// <summary>Pages de boutons que décrit le descripteur, avec la taille maximale de leur liste d'usages.</summary>
         public (ushort Page, ushort[] Buffer)[] Pages = [];
         /// <summary>Dernier état lu par page : un rapport qui ne porte pas une page la laisse telle quelle.</summary>
         public readonly Dictionary<ushort, HashSet<ButtonKey>> Last = [];
         public readonly Dictionary<(ushort, ushort), ButtonKey> Keys = [];
+        /// <summary>Volume relatif (Consumer 0xE0, −1 / +1 par cran) : plage logique et taille du champ, null s'il n'y en a pas.</summary>
+        public (int Min, int BitSize)? RelativeVolume;
         public bool FirstReportLogged;
         public byte[] Report = [];
         public string Source => "remote" + Handle;
@@ -38,7 +45,10 @@ internal sealed class RawHidRemotes : IDisposable
         public ButtonKey Key(ushort page, ushort usage)
         {
             if (!Keys.TryGetValue((page, usage), out var k))
-                Keys[(page, usage)] = k = ButtonKey.Keyboard(ConsumerUsageNames.For(page, usage));
+                // Bouton générique (page 0x09) : « bouton 3 » n'a pas de sens universel, la touche est liée à l'appareil.
+                Keys[(page, usage)] = k = page == ConsumerUsageNames.PageButton
+                    ? ButtonKey.Joystick(Id, "B" + usage)
+                    : ButtonKey.Keyboard(ConsumerUsageNames.For(page, usage));
             return k;
         }
     }
@@ -48,15 +58,18 @@ internal sealed class RawHidRemotes : IDisposable
     private readonly Action _devicesChanged;
     private readonly Action<string> _log;
     private readonly Func<bool> _capturing;
+    private readonly Action<Action> _onWindowThread;
     private readonly Dictionary<nint, Device?> _devices = []; // null = périphérique examiné et ignoré
     private nint _hwnd;
     private nint _inputBuffer;
     private int _inputBufferSize;
 
+    /// <param name="onWindowThread">Exécute une action sur le fil de la fenêtre de messages (retour d'une recherche asynchrone).</param>
     public RawHidRemotes(InputAggregator aggregator, Action<List<ButtonEvent>> enqueue, Action devicesChanged, Action<string> log,
-        Func<bool> capturing)
+        Func<bool> capturing, Action<Action> onWindowThread)
     {
         _aggregator = aggregator; _enqueue = enqueue; _devicesChanged = devicesChanged; _log = log; _capturing = capturing;
+        _onWindowThread = onWindowThread;
     }
 
     private volatile LocalInputDevice[] _snapshot = [];
@@ -126,8 +139,10 @@ internal sealed class RawHidRemotes : IDisposable
         if (_devices.TryGetValue(handle, out var known)) return known;
         var device = TryCreate(handle);
         _devices[handle] = device;
-        if (device is not null)
-            _log($"Télécommande HID détectée : {device.Name} ({device.Id}), pages {string.Join(", ", device.Pages.Select(p => $"0x{p.Page:X2}"))}.");
+        if (device is null) return null;
+        _log($"Télécommande HID détectée : {device.Name} ({device.Id}), pages {string.Join(", ", device.Pages.Select(p => $"0x{p.Page:X2}"))}"
+             + (device.RelativeVolume is not null ? ", volume relatif." : "."));
+        if (!device.HasProductName) _ = LookUpFriendlyNameAsync(device);
         return device;
     }
 
@@ -151,15 +166,53 @@ internal sealed class RawHidRemotes : IDisposable
                 .Where(p => p.Max > 0)
                 .Select(p => (p.Page, new ushort[p.Max]))
                 .ToArray();
-            if (pages.Length == 0) return null; // collection sans bouton (valeurs seulement) : rien à lire
+            var volume = FindRelativeVolume(pre, caps.NumberInputValueCaps);
+            if (pages.Length == 0 && volume is null) return null; // rien de lisible (autres valeurs seulement)
 
             var (vid, pid) = HidIds.Parse(path);
-            var d = new Device { Handle = handle, Id = $"{vid}_{pid}", Preparsed = pre, Pages = pages };
-            d.Name = RawInputInfo.ReadProductName(path) is { Length: > 0 } name ? name : $"Télécommande {vid}:{pid}";
+            var d = new Device { Handle = handle, Id = $"{vid}_{pid}", Path = path, Preparsed = pre, Pages = pages, RelativeVolume = volume };
+            string product = RawInputInfo.ReadProductName(path);
+            d.HasProductName = product.Length > 0;
+            d.Name = d.HasProductName ? product : $"Télécommande {vid}:{pid}";
             keep = true;
             return d;
         }
         finally { if (!keep) Marshal.FreeHGlobal(pre); }
+    }
+
+    /// <summary>Volume en valeur relative (Consumer 0xE0, plage logique signée ou champ relatif) ; null sinon.</summary>
+    private static (int Min, int BitSize)? FindRelativeVolume(nint pre, ushort valueCaps)
+    {
+        if (valueCaps == 0) return null;
+        var vcaps = new Native.HIDP_VALUE_CAPS[valueCaps];
+        ushort n = valueCaps;
+        if (Native.HidP_GetValueCaps(Native.HidP_Input, vcaps, ref n, pre) != Native.HIDP_STATUS_SUCCESS) return null;
+        foreach (var c in vcaps.Take(n))
+        {
+            if (c.UsagePage != ConsumerUsageNames.PageConsumer) continue;
+            ushort last = c.IsRange != 0 ? c.UsageMax : c.UsageMin;
+            if (ConsumerUsageNames.UsageVolume < c.UsageMin || ConsumerUsageNames.UsageVolume > last) continue;
+            // Un niveau de volume absolu (0..100) ne dit pas dans quel sens on a tourné : seul le relatif est utilisable.
+            if (c.IsAbsolute == 0 || c.LogicalMin < 0) return (c.LogicalMin, c.BitSize);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// En Bluetooth, le nom de produit HID est souvent vide : on prend le nom que Windows affiche pour l'appareil (« QXS-001 »).
+    /// La recherche est asynchrone ; le nom est mis à jour sur le fil de la fenêtre.
+    /// </summary>
+    private async Task LookUpFriendlyNameAsync(Device d)
+    {
+        var name = await RawInputInfo.ReadFriendlyNameAsync(d.Path).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(name)) return;
+        _onWindowThread(() =>
+        {
+            if (!_devices.TryGetValue(d.Handle, out var current) || !ReferenceEquals(current, d)) return; // retirée entre-temps
+            d.Name = name;
+            _log($"Télécommande HID {d.Id} : nom Windows « {name} ».");
+            PublishDevices();
+        });
     }
 
     // ---------- Messages ----------
@@ -207,17 +260,36 @@ internal sealed class RawHidRemotes : IDisposable
                 dev.FirstReportLogged = true;
                 _log($"{dev.Name} : premier rapport de télécommande reçu ({Convert.ToHexString(dev.Report)}).");
             }
-            var pressed = Decode(dev, dev.Report, out var newlyPressed);
+            var pressed = Decode(dev, dev.Report, out var newlyPressed, out var pulse);
             if (newlyPressed.Count > 0 && _capturing())
                 _log($"{dev.Name} : {string.Join(", ", newlyPressed)}.");
+            if (pulse is { } p)
+            {
+                // Cran de volume relatif : un appui puis un relâchement immédiats. Ces appareils n'envoient pas toujours de
+                // retour à 0 : une touche « tenue » déclencherait la répétition des vitesses.
+                var down = _aggregator.Replace(dev.Source, new HashSet<ButtonKey>(pressed) { p });
+                if (down.Count > 0) _enqueue(down);
+            }
             var events = _aggregator.Replace(dev.Source, pressed);
             if (events.Count > 0) _enqueue(events);
         }
     }
 
-    private static HashSet<ButtonKey> Decode(Device d, byte[] report, out List<string> newlyPressed)
+    private static HashSet<ButtonKey> Decode(Device d, byte[] report, out List<string> newlyPressed, out ButtonKey? pulse)
     {
         newlyPressed = [];
+        pulse = null;
+        if (d.RelativeVolume is { } vol
+            && Native.HidP_GetUsageValue(Native.HidP_Input, ConsumerUsageNames.PageConsumer, 0, ConsumerUsageNames.UsageVolume,
+                   out var raw, d.Preparsed, report, (uint)report.Length) == Native.HIDP_STATUS_SUCCESS)
+        {
+            long value = HidMapping.SignExtend(raw, vol.BitSize, vol.Min);
+            if (ConsumerUsageNames.RelativeVolumeKey(value) is { } name)
+            {
+                pulse = ButtonKey.Keyboard(name);
+                newlyPressed.Add($"valeur 0x0C/0x0E0 = {value:+#;-#;0} → {name}");
+            }
+        }
         var pressed = new HashSet<ButtonKey>();
         foreach (var (page, usages) in d.Pages)
         {
