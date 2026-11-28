@@ -42,6 +42,8 @@ public interface IAppHost
     void RequestBluetoothOn() { }
     bool PromptForBluetoothOnAutomatically => true;
 
+    /// <summary>Ouvre les paramètres Bluetooth du système (appairage d'une télécommande HID, par exemple).</summary>
+    void OpenBluetoothSettings() { }
     void OpenLocalNetworkSettings() { }
     void OpenReleaseDownloads() { }
 

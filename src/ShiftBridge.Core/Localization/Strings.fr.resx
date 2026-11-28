@@ -482,6 +482,9 @@
   <data name="Devices_Forget" xml:space="preserve"><value>Oublier cette manette</value></data>
   <data name="Devices_NotFoundTitle" xml:space="preserve"><value>Manette introuvable ?</value></data>
   <data name="Devices_NotFoundBody" xml:space="preserve"><value>Éteignez-la puis rallumez-la, et déconnectez-la de Zwift, du trainer ou du téléphone : une manette n'accepte qu'une connexion à la fois. Click v2 et Ride v2 verrouillés : déverrouillez-les via l'app Zwift.</value></data>
+  <data name="Devices_HidRemoteBody" xml:space="preserve"><value>Télécommande multimédia ou de présentation ? Elle n&apos;apparaît pas dans cette recherche : c&apos;est un clavier Bluetooth (HID), que Windows garde pour lui. Appairez-la dans les paramètres Bluetooth de Windows, cochez « Utiliser le clavier et les télécommandes (HID) » plus bas, puis assignez ses boutons dans la page Touches.</value></data>
+  <data name="Devices_HidRemoteOff" xml:space="preserve"><value>L&apos;écoute du clavier et des télécommandes HID est actuellement désactivée.</value></data>
+  <data name="Devices_OpenBtSettings" xml:space="preserve"><value>Ouvrir les paramètres Bluetooth</value></data>
   <data name="Devices_AutoReconnect" xml:space="preserve"><value>Reconnexion automatique des manettes</value></data>
   <data name="Devices_Vibration" xml:space="preserve"><value>Vibration des manettes (changements de vitesse, retour de l'appli)</value></data>
   <data name="Devices_LocalTitle" xml:space="preserve"><value>Clavier et manettes de jeu</value></data>

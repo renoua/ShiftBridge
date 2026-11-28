@@ -55,6 +55,11 @@ public sealed partial class MainViewModel
             c.Info is DiscoveredZwiftDevice z ? $"Zwift {z.Type.Model} {z.Type.Side}" : c.Info.Kind.ToString(),
             c.State.ToString() + (c.IsRunning ? "" : " (arrêtée)"),
             c.BatteryPercent, c.FirmwareVersion, c.Info.Rssi)).ToList();
+        // Entrées locales (clavier, télécommandes HID appairées dans Windows, manettes de jeu) : sans elles, un rapport où une
+        // télécommande multimédia « n'est pas trouvée » ne disait pas si l'écoute du clavier était seulement activée.
+        if (HasLocalInput)
+            controllers.AddRange(_bridge.LocalInput.Devices.Select(d =>
+                new DiagnosticDevice(d.Name, $"entrée locale ({d.Kind})", "active", null, null, 0)));
 
         string trainer = !_bridge.TrainerProxyActive
             ? $"Proxy arrêté ({(UseBluetooth ? "Bluetooth" : "Wi-Fi")}, trainer choisi : {(UseBluetooth ? SelectedBleTrainer?.Name : SelectedTrainer?.Name ?? TrainerHost) ?? "aucun"})"
@@ -72,6 +77,8 @@ public sealed partial class MainViewModel
             ("Profil actif", _bridge.ActiveProfileKey.Length > 0 ? _bridge.ActiveProfileKey : "par défaut"),
             ("Réglages trainer du profil", _bridge.TrainerSettingsProfileName ?? "non"),
             ("Reconnexion automatique", _config.AutoReconnect ? "oui" : "non"),
+            ("Clavier et télécommandes HID", HasLocalInput ? (_config.KeyboardInputEnabled ? "oui" : "non") : "non disponible"),
+            ("Manettes de jeu", HasLocalInput ? (_config.GamepadInputEnabled ? "oui" : "non") : "non disponible"),
             ("SRAM AXS avancé", _config.SramAxsAdvanced ? "oui" : "non"),
             ("Langue / unités", $"{_config.Language ?? "auto"} / {_config.Units}"),
         };

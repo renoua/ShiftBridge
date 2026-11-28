@@ -105,8 +105,20 @@
             </ItemsControl>
 
             <Expander Header="{x:Static loc:Strings.Devices_NotFoundTitle}" Margin="0,8,0,0">
-                <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
-                           Text="{x:Static loc:Strings.Devices_NotFoundBody}" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
+                               Text="{x:Static loc:Strings.Devices_NotFoundBody}" />
+                    <!-- Télécommandes multimédia : HID, gérées par Windows, donc jamais trouvées par la recherche BLE -->
+                    <StackPanel Visibility="{Binding HasLocalInput, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                   Text="{x:Static loc:Strings.Devices_HidRemoteBody}" />
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
+                                   Text="{x:Static loc:Strings.Devices_HidRemoteOff}"
+                                   Visibility="{Binding KeyboardInputEnabled, Converter={StaticResource InvBoolToVis}}" />
+                        <Button Content="{x:Static loc:Strings.Devices_OpenBtSettings}" Command="{Binding OpenBluetoothSettingsCommand}"
+                                HorizontalAlignment="Left" Margin="0,8,0,0" />
+                    </StackPanel>
+                </StackPanel>
             </Expander>
 
             <!-- 2. Cardio : ceinture ou montre Bluetooth, republiée à l'appli d'entraînement par le proxy trainer -->

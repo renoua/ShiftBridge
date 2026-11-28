@@ -25,6 +25,11 @@ internal sealed class WpfAppHost : IAppHost
     public ShiftBridge.Platform.Windows.WindowsBluetoothRadio Radio { get; } = new();
     public bool IsBluetoothOn => Radio.IsOn;
     public void RequestBluetoothOn() => _ = Radio.RequestOnAsync();
+    public void OpenBluetoothSettings()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true }); }
+        catch { /* Paramètres indisponibles : rien à faire de plus */ }
+    }
     /// <summary>Sur PC, on n'ouvre pas les Paramètres d'office : le bandeau de l'Accueil propose de l'allumer.</summary>
     public bool PromptForBluetoothOnAutomatically => false;
     public bool SupportsTray => true;

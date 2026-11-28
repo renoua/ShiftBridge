@@ -482,6 +482,9 @@
   <data name="Devices_Forget" xml:space="preserve"><value>Forget this controller</value></data>
   <data name="Devices_NotFoundTitle" xml:space="preserve"><value>Controller not found?</value></data>
   <data name="Devices_NotFoundBody" xml:space="preserve"><value>Turn it off and on again, and disconnect it from Zwift, the trainer or the phone: a controller only accepts one connection at a time. Locked Click v2 and Ride v2: unlock them via the Zwift app.</value></data>
+  <data name="Devices_HidRemoteBody" xml:space="preserve"><value>Media or presentation remote? It won't show up in this search: it is a Bluetooth keyboard (HID), which Windows keeps for itself. Pair it in the Windows Bluetooth settings, tick &quot;Use the keyboard and HID remotes&quot; below, then assign its buttons on the Buttons page.</value></data>
+  <data name="Devices_HidRemoteOff" xml:space="preserve"><value>Listening to the keyboard and HID remotes is currently off.</value></data>
+  <data name="Devices_OpenBtSettings" xml:space="preserve"><value>Open Bluetooth settings</value></data>
   <data name="Devices_AutoReconnect" xml:space="preserve"><value>Reconnect controllers automatically</value></data>
   <data name="Devices_Vibration" xml:space="preserve"><value>Controller vibration (gear changes, app feedback)</value></data>
   <data name="Devices_LocalTitle" xml:space="preserve"><value>Keyboard and game controllers</value></data>

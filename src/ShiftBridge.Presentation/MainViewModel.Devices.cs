@@ -76,6 +76,9 @@ public sealed partial class MainViewModel
     private void EnableBluetooth() => _host.RequestBluetoothOn();
 
     [RelayCommand]
+    private void OpenBluetoothSettings() => _host.OpenBluetoothSettings();
+
+    [RelayCommand]
     private void StartScan()
     {
         if (!EnsureBluetooth(null)) { IsScanning = false; return; }
