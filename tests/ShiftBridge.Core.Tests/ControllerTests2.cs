@@ -247,7 +247,7 @@ public class LtwooDecoderTests
         Assert.Null(d.Decode(n, bad));
         Assert.Null(d.Decode(n, Convert.FromHexString("AA0001AB000000000000")));
         var wrongPin = WithXor(0x5A, 0xEE, 0xEE, 0xEE, 0x46, 0x46, 0x46, 0x20, 0x01, 0x00);
-        Assert.Throws<InvalidOperationException>(() => d.Decode(n, wrongPin));
+        Assert.Throws<LtwooPinRejectedException>(() => d.Decode(n, wrongPin));
     }
 }
 

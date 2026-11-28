@@ -47,7 +47,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     private readonly string _trainerLabel;
     private readonly string _transportLabel;
-    private bool _firstSampleLogged;
+    private volatile bool _firstSampleLogged;
 
     // ---------- FE-C (Tacx sans FTMS) ----------
     // Protégés par _state. La dernière page 0x33 de l'appli (avant réécriture) est réappliquée à chaque changement de rapport.
@@ -76,13 +76,18 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     }
 
     /// <summary>Faux : relais pur, sans aucune modification (utile pour comparer avec/sans virtual shifting).</summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled { get => _enabled; set => _enabled = value; }
+
+    /// <summary>Rapport de compatibilité du trainer (services, capacités, pilotage), établi au démarrage : repris par le rapport de diagnostic.</summary>
+    public string? CompatibilityReport { get; private set; }
+    private volatile bool _enabled = true; // lu sur les fils des notifications et de l'appli, écrit par l'interface
 
     /// <summary>
     /// Mode natif Zwift : si le trainer expose le service Zwift et répond au handshake, c'est LUI qui applique le rapport
     /// (commandes natives) ; sinon, ou en cas d'échec, repli sur la mise à l'échelle FTMS.
     /// </summary>
-    public bool NativeZwiftMode { get; set; } = true;
+    public bool NativeZwiftMode { get => _nativeZwiftMode; set => _nativeZwiftMode = value; }
+    private volatile bool _nativeZwiftMode = true;
     public double RiderWeightKg { get; set; } = 75;
     public double BikeWeightKg { get; set; } = 9;
     public bool NativeActive => _native is { IsActive: true };
@@ -176,7 +181,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
         // 2) Capacités du trainer : avertir si la simulation n'est pas déclarée (le virtual shifting en dépend).
         await ReadFeaturesAsync();
-        Log?.Invoke(TrainerReport.Build(_trainerLabel, _transportLabel, _tree, Features, skipped, Control));
+        CompatibilityReport = TrainerReport.Build(_trainerLabel, _transportLabel, _tree, Features, skipped, Control);
+        Log?.Invoke(CompatibilityReport);
         if (Control == TrainerControl.None)
             Log?.Invoke("ATTENTION : ce trainer n'expose ni FTMS ni FE-C : ShiftBridge ne peut pas régler sa résistance. " +
                         "Le virtual shifting est inopérant ; les vitesses sont laissées à l'appli. Connectez l'appli directement au trainer.");
@@ -557,6 +563,9 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     {
         Log?.Invoke("Canal natif Zwift perdu : repli sur la mise à l'échelle FTMS.");
         NativeStateChanged?.Invoke();
+        // Au mieux : si la liaison vit encore (écriture simplement en retard), le trainer doit lâcher son rapport natif, sinon
+        // il l'appliquerait en plus de la pente mise à l'échelle par FTMS.
+        if (_native is { } n) _ = n.ReleaseAsync();
         _ = ReapplyAsync(); // la résistance repasse aussitôt par la commande FTMS ajustée
     }
 
@@ -653,7 +662,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     {
         var n = _native;
         if (n is null || _cts is { IsCancellationRequested: true }) return;
-        if (!await n.ReopenAsync())
+        // Deux essais (au lieu de trois) : le canal et les réglages qui attendent _nativeGate ne restent pas bloqués 12 s.
+        if (!await n.ReopenAsync(attempts: 2))
         {
             Log?.Invoke("Canal natif Zwift non rétabli après la reconnexion : repli sur la mise à l'échelle FTMS.");
             await DisposeNativeAsync(release: false);
@@ -810,6 +820,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         while (!ct.IsCancellationRequested && listener is not null)
         {
             if (await TcpAccept.NextAsync(listener, ct, m => Log?.Invoke(m)) is not { } tcp) break;
+            bool full; lock (_lock) full = _clients.Count >= TcpAccept.MaxClients;
+            if (full) { TcpAccept.Refuse(tcp, m => Log?.Invoke(m)); continue; }
             tcp.NoDelay = true;
             var client = new Client(tcp);
             lock (_lock) _clients.Add(client);

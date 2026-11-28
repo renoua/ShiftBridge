@@ -35,6 +35,9 @@
                         <TextBlock Text="{x:Static loc:Strings.Profile_Label}" VerticalAlignment="Center" />
                     </DockPanel>
                     <TextBlock Text="{Binding ActiveProfileText}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+                    <TextBlock Text="{Binding ProfileMismatchText}" Style="{StaticResource Caption}" Foreground="{StaticResource Warning}"
+                               TextWrapping="Wrap" Margin="0,4,0,0"
+                               Visibility="{Binding HasProfileMismatch, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{Binding ConnectedAppText}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <Button Content="{Binding CreateAppProfileText}" Command="{Binding CreateAppProfileCommand}" Margin="0,0,8,0"
@@ -55,6 +58,51 @@
                                   AutomationProperties.Name="{x:Static loc:Strings.Buttons_RepeatSpeed}" />
                         <TextBlock Text="{x:Static loc:Strings.Buttons_RepeatSpeed}" VerticalAlignment="Center" />
                     </DockPanel>
+
+                    <!-- Réglages du trainer propres à ce profil d'appli -->
+                    <StackPanel Visibility="{Binding IsEditingAppProfile, Converter={StaticResource BoolToVis}}">
+                        <Border Height="1" Background="{StaticResource Border}" Margin="0,14" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{x:Static loc:Strings.Profile_TrainerOwn}" IsChecked="{Binding ProfileTrainerEnabled}" />
+                            <TextBlock Style="{StaticResource InfoIcon}" VerticalAlignment="Center" ToolTip="{x:Static loc:Strings.Profile_TrainerOwnTip}" />
+                        </StackPanel>
+                        <StackPanel Margin="28,10,0,0" Visibility="{Binding ProfileTrainerEnabled, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{x:Static loc:Strings.Trainer_GearCount}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                            <StackPanel Orientation="Horizontal">
+                                <Slider Minimum="8" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True" Width="220" VerticalAlignment="Center"
+                                        Value="{Binding ProfileGearCountValue}"
+                                        AutomationProperties.Name="{x:Static loc:Strings.Trainer_GearCount}" />
+                                <TextBlock Text="{Binding ProfileGearCountText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="{x:Static loc:Strings.Trainer_Chainring}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ProfileChainringText, UpdateSourceTrigger=PropertyChanged}" Width="80"
+                                             AutomationProperties.Name="{x:Static loc:Strings.Trainer_Chainring}" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="{x:Static loc:Strings.Trainer_Cog}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding ProfileCogText, UpdateSourceTrigger=PropertyChanged}" Width="80"
+                                             AutomationProperties.Name="{x:Static loc:Strings.Trainer_Cog}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{Binding ProfileDrivetrainError}" Style="{StaticResource Caption}" Foreground="{StaticResource Danger}" Margin="0,6,0,0"
+                                       Visibility="{Binding ProfileDrivetrainError, Converter={StaticResource NullToCollapsed}}" />
+                            <CheckBox Content="{x:Static loc:Strings.Trainer_AppShifts}" IsChecked="{Binding ProfileAppHandlesShifting}" Margin="0,12,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Testeur de touches : rien ne part vers l'appli, l'action déclenchée s'affiche sur la ligne -->
+            <Border Style="{StaticResource Card}" Padding="20,12" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox Content="{x:Static loc:Strings.Buttons_TestMode}" IsChecked="{Binding ButtonTestMode}" />
+                        <TextBlock Style="{StaticResource InfoIcon}" VerticalAlignment="Center" ToolTip="{x:Static loc:Strings.Buttons_TestModeTip}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Buttons_TestModeOn}" Foreground="{StaticResource Warning}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               Visibility="{Binding ButtonTestMode, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Border>
 
@@ -111,16 +159,9 @@
                                 <TextBlock Text="{Binding Label}" />
                                 <TextBlock Style="{StaticResource InfoIcon}" ToolTip="{Binding Tooltip}"
                                            Visibility="{Binding Tooltip, Converter={StaticResource NullToCollapsed}}" />
+                                <TextBlock Text="{Binding TriggeredText}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Margin="10,0,0,0"
+                                           Visibility="{Binding HasTriggeredText, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
-                            <ComboBox Grid.Column="3"
-                                      ItemsSource="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                      SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
                             <!-- Seulement pour « vitesse + » et « vitesse − » -->
                             <CheckBox Grid.Column="2" Content="{x:Static loc:Strings.Buttons_Repeat}" Margin="0,0,12,0"
                                       HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -139,6 +180,16 @@
                                      Visibility="{Binding CanStep, Converter={StaticResource BoolToVis}}"
                                      ToolTip="{x:Static loc:Strings.Buttons_GearStepsTip}"
                                      AutomationProperties.Name="{x:Static loc:Strings.Buttons_GearStepsTip}" />
+                            <!-- Déclarée après l'option de la colonne 2 : la tabulation suit l'ordre visuel (gauche → droite) -->
+                            <ComboBox Grid.Column="3"
+                                      ItemsSource="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                      SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                             <!-- Seulement pour les touches clavier / manette ajoutées -->
                             <Button Grid.Column="4" Content="&#xE711;" Margin="6,0,0,0"
                                     Style="{StaticResource IconDangerButton}" AutomationProperties.Name="{x:Static loc:Strings.Buttons_Remove}"

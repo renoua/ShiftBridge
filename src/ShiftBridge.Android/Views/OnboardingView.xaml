@@ -44,7 +44,7 @@
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
-                            <Button Text="{x:Static loc:Strings.Ble_BtnSearch}" Command="{Binding StartScanCommand}" HorizontalOptions="Start" />
+                            <Button Text="{x:Static loc:Strings.Onb_SearchControllers}" Command="{Binding StartScanCommand}" HorizontalOptions="Start" />
                         </VerticalStackLayout>
                     </Border>
                 </VerticalStackLayout>
@@ -103,10 +103,15 @@
                     <Label Text="{Binding OnboardingAppText}" FontSize="15" />
                     <Border Style="{StaticResource Card}">
                         <VerticalStackLayout Spacing="6">
-                            <HorizontalStackLayout Spacing="10">
-                                <ctl:StatusBadge State="{Binding AppState}" />
-                                <Label Text="{Binding AppSummary}" FontAttributes="Bold" VerticalOptions="Center" />
-                            </HorizontalStackLayout>
+                            <!-- Deux liaisons distinctes : la manette (OpenBikeControl) et le trainer (proxy) -->
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <ctl:StatusBadge State="{Binding ControllerLinkState}" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding ControllerLinkText}" FontAttributes="Bold" VerticalOptions="Center" />
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <ctl:StatusBadge State="{Binding TrainerLinkState}" VerticalOptions="Center" />
+                                <Label Grid.Column="1" Text="{Binding TrainerLinkText}" FontAttributes="Bold" VerticalOptions="Center" />
+                            </Grid>
                             <Label Text="{Binding AppDetail}" Style="{StaticResource Caption}" />
                             <Label Text="{Binding LocalAddressText}" Style="{StaticResource Caption}"
                                    IsVisible="{Binding LocalAddressText, Converter={StaticResource HasText}}" />

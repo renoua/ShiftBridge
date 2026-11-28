@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:ShiftBridge.Core.Localization"
+        xmlns:vm="using:ShiftBridge.Presentation"
+        x:Class="ShiftBridge.Desktop.GearOverlayWindow" x:DataType="vm:MainViewModel"
+        Title="{x:Static loc:Strings.Overlay_Title}"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" CanResize="False"
+        SizeToContent="WidthAndHeight" Background="Transparent" TransparencyLevelHint="Transparent">
+  <!-- Superposition de la vitesse virtuelle au-dessus du jeu (même contenu que sous Windows) -->
+  <LayoutTransformControl>
+    <LayoutTransformControl.LayoutTransform>
+      <ScaleTransform ScaleX="{Binding OverlayScale}" ScaleY="{Binding OverlayScale}" />
+    </LayoutTransformControl.LayoutTransform>
+    <Border x:Name="Frame" CornerRadius="12" Padding="18,8,18,10" BorderBrush="#55FFFFFF" BorderThickness="1">
+      <!-- Seul le fond est translucide (réglage d'opacité) : le texte et la barre restent lisibles. -->
+      <Border.Background>
+        <SolidColorBrush Color="#101418" Opacity="{Binding OverlayOpacity}" />
+      </Border.Background>
+      <StackPanel>
+        <TextBlock Text="{Binding OverlayGear}" FontSize="52" FontWeight="Bold" Foreground="#87E1CB" HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding OverlayDetail}" FontSize="13" Foreground="#A7B6BD" HorizontalAlignment="Center" />
+        <!-- Barre des vitesses : le cran courant est plus haut et en couleur d'accent -->
+        <ItemsControl ItemsSource="{Binding OverlaySegments}" Margin="0,8,0,0" HorizontalAlignment="Center" IsVisible="{Binding OverlayShowBar}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:GearSegment">
+              <Panel Width="7" Height="18" VerticalAlignment="Bottom">
+                <Border Width="5" Height="10" CornerRadius="1.5" VerticalAlignment="Bottom" Background="#33FFFFFF"
+                        IsVisible="{Binding !IsCurrent}" Classes.below="{Binding IsBelow}" />
+                <Border Width="5" Height="18" CornerRadius="1.5" VerticalAlignment="Bottom" Background="#87E1CB" IsVisible="{Binding IsCurrent}" />
+              </Panel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+          <ItemsControl.Styles>
+            <Style Selector="Border.below">
+              <Setter Property="Background" Value="#88FFFFFF" />
+            </Style>
+          </ItemsControl.Styles>
+        </ItemsControl>
+        <!-- Puissance · cadence · vitesse du trainer (option) -->
+        <TextBlock Text="{Binding OverlayTelemetry}" FontSize="14" FontWeight="SemiBold" Foreground="#EEF5F3" HorizontalAlignment="Center"
+                   Margin="0,8,0,0" IsVisible="{Binding OverlayTelemetry, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Border>
+  </LayoutTransformControl>
+</Window>

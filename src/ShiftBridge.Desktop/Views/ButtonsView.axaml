@@ -24,6 +24,7 @@
             </StackPanel>
           </Grid>
           <TextBlock Text="{Binding ActiveProfileText}" />
+          <TextBlock Classes="detail" Foreground="#F5B041" Text="{Binding ProfileMismatchText}" TextWrapping="Wrap" IsVisible="{Binding HasProfileMismatch}" />
           <TextBlock Classes="detail" Text="{Binding ConnectedAppText}" />
           <TextBlock Classes="detail" Text="{x:Static loc:Strings.Profile_Help}" />
           <WrapPanel>
@@ -31,6 +32,38 @@
             <Button Margin="0,0,8,0" Content="{x:Static loc:Strings.Profile_Delete}" Command="{Binding DeleteProfileCommand}" IsVisible="{Binding CanDeleteProfile}" />
             <Button Content="{x:Static loc:Strings.Buttons_Reset}" Command="{Binding ResetProfileCommand}" />
           </WrapPanel>
+          <!-- Réglages du trainer propres à ce profil d'appli -->
+          <StackPanel Spacing="8" IsVisible="{Binding IsEditingAppProfile}">
+            <CheckBox Content="{x:Static loc:Strings.Profile_TrainerOwn}" IsChecked="{Binding ProfileTrainerEnabled}"
+                      ToolTip.Tip="{x:Static loc:Strings.Profile_TrainerOwnTip}" />
+            <StackPanel Spacing="8" Margin="28,0,0,0" IsVisible="{Binding ProfileTrainerEnabled}">
+              <TextBlock Text="{Binding ProfileGearCountText}" />
+              <Slider Value="{Binding ProfileGearCountValue}" Minimum="8" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True" MaxWidth="320"
+                      HorizontalAlignment="Left" Width="320" AutomationProperties.Name="{x:Static loc:Strings.Trainer_GearCount}" />
+              <StackPanel Orientation="Horizontal" Spacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_Chainring}" />
+                  <TextBox Text="{Binding ProfileChainringText}" Width="104" HorizontalAlignment="Left"
+                           AutomationProperties.Name="{x:Static loc:Strings.Trainer_Chainring}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_Cog}" />
+                  <TextBox Text="{Binding ProfileCogText}" Width="104" HorizontalAlignment="Left"
+                           AutomationProperties.Name="{x:Static loc:Strings.Trainer_Cog}" />
+                </StackPanel>
+              </StackPanel>
+              <TextBlock Classes="detail" Foreground="#FF6B6F" Text="{Binding ProfileDrivetrainError}"
+                         IsVisible="{Binding ProfileDrivetrainError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <CheckBox Content="{x:Static loc:Strings.Trainer_AppShifts}" IsChecked="{Binding ProfileAppHandlesShifting}" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <!-- Testeur de touches : rien ne part vers l'appli, l'action déclenchée s'affiche sur la ligne -->
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <CheckBox Content="{x:Static loc:Strings.Buttons_TestMode}" IsChecked="{Binding ButtonTestMode}" ToolTip.Tip="{x:Static loc:Strings.Buttons_TestModeTip}" />
+          <TextBlock Foreground="#F5B041" Text="{x:Static loc:Strings.Buttons_TestModeOn}" TextWrapping="Wrap" IsVisible="{Binding ButtonTestMode}" />
         </StackPanel>
       </Border>
       <ItemsControl ItemsSource="{Binding ButtonGroups}">
@@ -45,7 +78,10 @@
                       <Grid ColumnDefinitions="*,2*,Auto" ColumnSpacing="10" Margin="0,3" ToolTip.Tip="{Binding Tooltip}">
                         <Grid ColumnDefinitions="14,*" VerticalAlignment="Center">
                           <Ellipse Fill="#87E1CB" Width="7" Height="7" IsVisible="{Binding IsPressed}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Label}" />
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="{Binding Label}" />
+                            <TextBlock Foreground="#87E1CB" FontWeight="SemiBold" Text="{Binding TriggeredText}" IsVisible="{Binding HasTriggeredText}" />
+                          </StackPanel>
                         </Grid>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding Actions}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch"
                                   AutomationProperties.Name="{Binding Label}">

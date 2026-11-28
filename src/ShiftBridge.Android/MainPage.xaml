@@ -43,39 +43,39 @@
         <Border Grid.Row="2" BackgroundColor="{StaticResource Sidebar}" Stroke="{StaticResource Line}" StrokeThickness="0" Padding="0"
                 IsVisible="{Binding IsOnboarding, Converter={StaticResource InvBool}}">
             <Grid ColumnDefinitions="*,*,*,*,*" MinimumHeightRequest="60">
-                <VerticalStackLayout Grid.Column="0" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Home}">
+                <VerticalStackLayout Grid.Column="0" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Home}" ctl:A11y.IsButton="True" ctl:A11y.IsSelected="{Binding CurrentPage, Converter={StaticResource EqualsToBool}, ConverterParameter=home}">
                     <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Command="{Binding NavigateCommand}" CommandParameter="home" /></VerticalStackLayout.GestureRecognizers>
                     <Label Text="{x:Static ctl:Icons.Home}" FontFamily="MaterialIcons" FontSize="24" HorizontalOptions="Center"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=home}" />
-                    <Label Text="{x:Static loc:Strings.Nav_Home}" FontSize="11" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                    <Label Text="{x:Static loc:Strings.Nav_Home}" FontSize="11" HorizontalOptions="Center" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" MaxLines="2"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=home}" />
                 </VerticalStackLayout>
-                <VerticalStackLayout Grid.Column="1" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Controllers}">
+                <VerticalStackLayout Grid.Column="1" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Controllers}" ctl:A11y.IsButton="True" ctl:A11y.IsSelected="{Binding CurrentPage, Converter={StaticResource EqualsToBool}, ConverterParameter=devices}">
                     <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Command="{Binding NavigateCommand}" CommandParameter="devices" /></VerticalStackLayout.GestureRecognizers>
                     <Label Text="{x:Static ctl:Icons.Devices}" FontFamily="MaterialIcons" FontSize="24" HorizontalOptions="Center"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=devices}" />
-                    <Label Text="{x:Static loc:Strings.Nav_Controllers}" FontSize="11" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                    <Label Text="{x:Static loc:Strings.Nav_Controllers}" FontSize="11" HorizontalOptions="Center" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" MaxLines="2"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=devices}" />
                 </VerticalStackLayout>
-                <VerticalStackLayout Grid.Column="2" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Buttons}">
+                <VerticalStackLayout Grid.Column="2" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Buttons}" ctl:A11y.IsButton="True" ctl:A11y.IsSelected="{Binding CurrentPage, Converter={StaticResource EqualsToBool}, ConverterParameter=buttons}">
                     <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Command="{Binding NavigateCommand}" CommandParameter="buttons" /></VerticalStackLayout.GestureRecognizers>
                     <Label Text="{x:Static ctl:Icons.Keyboard}" FontFamily="MaterialIcons" FontSize="24" HorizontalOptions="Center"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=buttons}" />
-                    <Label Text="{x:Static loc:Strings.Nav_Buttons}" FontSize="11" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                    <Label Text="{x:Static loc:Strings.Nav_Buttons}" FontSize="11" HorizontalOptions="Center" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" MaxLines="2"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=buttons}" />
                 </VerticalStackLayout>
-                <VerticalStackLayout Grid.Column="3" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Trainer}">
+                <VerticalStackLayout Grid.Column="3" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_Trainer}" ctl:A11y.IsButton="True" ctl:A11y.IsSelected="{Binding CurrentPage, Converter={StaticResource EqualsToBool}, ConverterParameter=trainer}">
                     <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Command="{Binding NavigateCommand}" CommandParameter="trainer" /></VerticalStackLayout.GestureRecognizers>
                     <Label Text="{x:Static ctl:Icons.Trainer}" FontFamily="MaterialIcons" FontSize="24" HorizontalOptions="Center"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=trainer}" />
-                    <Label Text="{x:Static loc:Strings.Nav_Trainer}" FontSize="11" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                    <Label Text="{x:Static loc:Strings.Nav_Trainer}" FontSize="11" HorizontalOptions="Center" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" MaxLines="2"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=trainer}" />
                 </VerticalStackLayout>
-                <VerticalStackLayout Grid.Column="4" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_App}">
+                <VerticalStackLayout Grid.Column="4" Spacing="2" Padding="0,8" BackgroundColor="Transparent" HorizontalOptions="Fill" SemanticProperties.Description="{x:Static loc:Strings.Nav_App}" ctl:A11y.IsButton="True" ctl:A11y.IsSelected="{Binding CurrentPage, Converter={StaticResource EqualsToBool}, ConverterParameter=apps}">
                     <VerticalStackLayout.GestureRecognizers><TapGestureRecognizer Command="{Binding NavigateCommand}" CommandParameter="apps" /></VerticalStackLayout.GestureRecognizers>
                     <Label Text="{x:Static ctl:Icons.App}" FontFamily="MaterialIcons" FontSize="24" HorizontalOptions="Center"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=apps}" />
-                    <Label Text="{x:Static loc:Strings.Nav_AppShort}" FontSize="11" HorizontalOptions="Center" LineBreakMode="NoWrap"
+                    <Label Text="{x:Static loc:Strings.Nav_AppShort}" FontSize="11" HorizontalOptions="Center" HorizontalTextAlignment="Center" LineBreakMode="WordWrap" MaxLines="2"
                            TextColor="{Binding CurrentPage, Converter={StaticResource EqualsToColor}, ConverterParameter=apps}" />
                 </VerticalStackLayout>
             </Grid>

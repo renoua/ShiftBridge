@@ -111,4 +111,59 @@ public class ConfigExportTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void A_profiles_trainer_settings_survive_export_and_save()
+    {
+        var c = new AppConfig();
+        var p = Profile.ZwiftLike();
+        p.Trainer = new TrainerOverrides { GearCount = 12, ChainringTeeth = 50, CogTeeth = 17, AppHandlesShifting = true };
+        c.AppProfiles["tpv"] = p;
+
+        var back = ConfigStore.Import(ConfigStore.Export(c, "0.27.0"), new AppConfig()).AppProfiles["tpv"].Trainer!;
+        Assert.Equal(12, back.GearCount);
+        Assert.Equal(50, back.ChainringTeeth);
+        Assert.Equal(17, back.CogTeeth);
+        Assert.True(back.AppHandlesShifting);
+
+        string path = Path.Combine(Path.GetTempPath(), $"shiftbridge-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            ConfigStore.Save(c, path);
+            Assert.Equal(12, ConfigStore.Load(path).AppProfiles["tpv"].Trainer!.GearCount);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Trainer_overrides_are_brought_back_to_safe_values()
+    {
+        var n = new TrainerOverrides { GearCount = 99, ChainringTeeth = 50, CogTeeth = null }.Normalized()!;
+        Assert.Equal(24, n.GearCount);
+        Assert.Null(n.ChainringTeeth); // braquet incomplet : réglage général
+        Assert.Null(n.CogTeeth);
+
+        Assert.Null(new TrainerOverrides().Normalized());                                  // rien n'est remplacé
+        Assert.Null(new TrainerOverrides { ChainringTeeth = 500, CogTeeth = 1 }.Normalized()); // braquet invalide seul
+        Assert.Equal(8, new TrainerOverrides { GearCount = 2 }.Normalized()!.GearCount);
+    }
+
+    [Fact]
+    public void The_default_profile_never_carries_trainer_overrides_and_known_models_are_cleaned()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"shiftbridge-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """
+                { "Profile": { "Name": "x", "Trainer": { "GearCount": 12 } },
+                  "AppProfiles": { "tpv": { "Name": "TPV", "Trainer": { "GearCount": 3 } } },
+                  "KnownZwiftModels": [ "Click", "Unknown", "Click", "Ride" ] }
+                """);
+            var c = ConfigStore.Load(path);
+            Assert.Null(c.Profile.Trainer);
+            Assert.Equal(8, c.AppProfiles["tpv"].Trainer!.GearCount);
+            Assert.Equal([ShiftBridge.Core.Zwift.ZwiftModel.Click, ShiftBridge.Core.Zwift.ZwiftModel.Ride], c.KnownZwiftModels);
+        }
+        finally { File.Delete(path); }
+    }
 }

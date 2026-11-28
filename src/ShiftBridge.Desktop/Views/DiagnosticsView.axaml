@@ -9,6 +9,10 @@
       <TextBlock Classes="detail" Text="{x:Static loc:Strings.Diag_Intro}" />
     </StackPanel>
     <WrapPanel Grid.Row="1">
+      <Button Margin="0,0,8,0" Classes="accent" Content="{x:Static loc:Strings.Report_Copy}" Command="{Binding CopyDiagnosticReportCommand}"
+              ToolTip.Tip="{x:Static loc:Strings.Report_CopyTip}" />
+      <Button Margin="0,0,12,0" Content="{x:Static loc:Strings.Report_Save}" Command="{Binding SaveLogCommand}" />
+      <TextBlock Classes="detail" Foreground="#2BD46A" VerticalAlignment="Center" Margin="0,0,12,0" Text="{Binding ReportStatus}" />
       <Button Margin="0,0,8,0" Content="{x:Static loc:Strings.Diag_Copy}" Command="{Binding CopyLogCommand}" />
       <Button Margin="0,0,12,0" Content="{x:Static loc:Strings.Diag_Clear}" Command="{Binding ClearLogCommand}" />
       <CheckBox Content="{x:Static loc:Strings.Diag_Verbose}" IsChecked="{Binding VerboseFrames}" />

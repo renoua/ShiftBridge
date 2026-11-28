@@ -6,17 +6,55 @@
   <ScrollViewer>
     <StackPanel Spacing="14" Margin="0,18,0,24">
       <TextBlock Classes="title" Text="{x:Static loc:Strings.Nav_Settings}" />
+      <!-- Affichage : superposition de la vitesse virtuelle au-dessus du jeu -->
+      <Border Classes="card" IsVisible="{Binding SupportsTray}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="section" Text="{x:Static loc:Strings.Settings_SecDisplay}" />
+          <CheckBox Content="{x:Static loc:Strings.Trainer_ShowOverlay}" IsChecked="{Binding ShowOverlay}" />
+          <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_OverlayHelp}" TextWrapping="Wrap" />
+          <StackPanel Spacing="8" IsVisible="{Binding ShowOverlay}">
+            <CheckBox Content="{x:Static loc:Strings.Trainer_Lock}" IsChecked="{Binding OverlayLocked}" />
+            <CheckBox Content="{x:Static loc:Strings.Trainer_GearBar}" IsChecked="{Binding OverlayShowBar}" />
+            <CheckBox Content="{x:Static loc:Strings.Trainer_Flash}" IsChecked="{Binding OverlayFlash}" />
+            <CheckBox Content="{x:Static loc:Strings.Trainer_Telemetry}" IsChecked="{Binding OverlayShowTelemetry}"
+                      ToolTip.Tip="{x:Static loc:Strings.Trainer_TelemetryTip}" />
+            <Grid ColumnDefinitions="140,220" RowDefinitions="Auto,Auto" RowSpacing="8">
+              <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_Opacity}" VerticalAlignment="Center" />
+              <Slider Grid.Column="1" Minimum="0.2" Maximum="1" Value="{Binding OverlayOpacity}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Trainer_OpacityName}" />
+              <TextBlock Grid.Row="1" Classes="detail" Text="{x:Static loc:Strings.Trainer_OverlaySize}" VerticalAlignment="Center" />
+              <Slider Grid.Row="1" Grid.Column="1" Minimum="0.5" Maximum="3" Value="{Binding OverlayScale}" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="{x:Static loc:Strings.Trainer_OverlaySizeName}" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <!-- Démarrage : ouverture à la session, fermeture vers la barre des menus -->
+      <Border Classes="card" IsVisible="{Binding SupportsTray}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="section" Text="{x:Static loc:Strings.Settings_SecStartup}" />
+          <CheckBox Content="{x:Static loc:Strings.Mac_StartAtLogin}" IsChecked="{Binding StartWithWindows}" />
+          <CheckBox Content="{x:Static loc:Strings.Mac_CloseHides}" IsChecked="{Binding MinimizeToTray}" />
+          <CheckBox Content="{x:Static loc:Strings.Mac_StartHidden}" IsChecked="{Binding StartMinimized}" />
+        </StackPanel>
+      </Border>
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Classes="section" Text="{x:Static loc:Strings.Settings_SecLanguage}" />
           <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}" MinWidth="220"
                     AutomationProperties.Name="{x:Static loc:Strings.Settings_SecLanguage}" />
           <TextBlock Classes="detail" Text="{x:Static loc:Strings.Lang_RestartNote}" IsVisible="{Binding LanguageRestartNeeded}" />
+          <Button Content="{x:Static loc:Strings.Lang_RestartNow}" Command="{Binding RestartNowCommand}" IsVisible="{Binding CanRestartForLanguage}" />
+          <!-- Unités : vitesse, poids, distance par tour de pédale -->
+          <TextBlock Classes="detail" Text="{x:Static loc:Strings.Units_Label}" Margin="0,6,0,0" />
+          <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnitOption}" MinWidth="220"
+                    ToolTip.Tip="{x:Static loc:Strings.Units_Tip}" AutomationProperties.Name="{x:Static loc:Strings.Units_Label}" />
         </StackPanel>
       </Border>
       <Border Classes="card" IsVisible="{Binding HasUpdateChecker}">
         <StackPanel Spacing="10">
           <TextBlock Classes="section" Text="{x:Static loc:Strings.Settings_SecUpdates}" />
+          <TextBlock Classes="detail" Text="{x:Static loc:Strings.Settings_IncludePrereleasesHelp}" TextWrapping="Wrap" />
           <CheckBox Content="{x:Static loc:Strings.Settings_CheckUpdates}" IsChecked="{Binding CheckForUpdates}" />
           <CheckBox Content="{x:Static loc:Strings.Settings_IncludePrereleases}" IsChecked="{Binding IncludePrereleases}"
                     ToolTip.Tip="{x:Static loc:Strings.Settings_IncludePrereleasesHelp}" />
@@ -40,10 +78,13 @@
         </StackPanel>
       </Border>
       <Border Classes="card">
-        <WrapPanel>
-          <Button Margin="0,0,8,0" Content="{x:Static loc:Strings.Settings_OpenOnboarding}" Command="{Binding OpenOnboardingCommand}" />
-          <Button Content="{x:Static loc:Strings.Settings_PrivacyPolicy}" Command="{Binding OpenPrivacyPolicyCommand}" />
-        </WrapPanel>
+        <StackPanel Spacing="10">
+          <WrapPanel>
+            <Button Margin="0,0,8,0" Content="{x:Static loc:Strings.Settings_OpenOnboarding}" Command="{Binding OpenOnboardingCommand}" />
+            <Button Content="{x:Static loc:Strings.Settings_PrivacyPolicy}" Command="{Binding OpenPrivacyPolicyCommand}" />
+          </WrapPanel>
+          <CheckBox Content="{x:Static loc:Strings.Settings_ShowNextStep}" IsChecked="{Binding ShowNextStepBanner}" />
+        </StackPanel>
       </Border>
     </StackPanel>
   </ScrollViewer>

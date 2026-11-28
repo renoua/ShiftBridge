@@ -27,9 +27,44 @@ public static class AppProfileKey
     public static string Normalize(string? appId) => (appId ?? "").Trim().ToLowerInvariant();
 }
 
+/// <summary>
+/// Réglages du trainer propres à un profil d'appli : chaque champ renseigné remplace le réglage général tant que ce profil est
+/// actif (null = réglage général). Exemple : 12 vitesses et l'appli qui gère les vitesses pour une appli, 24 vitesses gérées
+/// par ShiftBridge pour une autre.
+/// </summary>
+public sealed class TrainerOverrides
+{
+    /// <summary>Nombre de vitesses (8 à 24).</summary>
+    public int? GearCount { get; set; }
+    /// <summary>Braquet physique : plateau et pignon, toujours ensemble.</summary>
+    public int? ChainringTeeth { get; set; }
+    public int? CogTeeth { get; set; }
+    /// <summary>L'appli d'entraînement gère ses propres vitesses virtuelles (proxy en relais pur).</summary>
+    public bool? AppHandlesShifting { get; set; }
+
+    public TrainerOverrides Clone() => (TrainerOverrides)MemberwiseClone();
+
+    /// <summary>Valeurs hors bornes (fichier édité à la main) ramenées à des valeurs sûres ; null si plus rien n'est remplacé.</summary>
+    public TrainerOverrides? Normalized()
+    {
+        var n = Clone();
+        if (n.GearCount is { } g) n.GearCount = Math.Clamp(g, 8, 24);
+        // Le braquet n'a de sens qu'entier et valide : sinon le réglage général s'applique.
+        if (n.ChainringTeeth is not { } c || n.CogTeeth is not { } k || !new ShiftBridge.Core.Trainer.Drivetrain(c, k).IsValid)
+        {
+            n.ChainringTeeth = null;
+            n.CogTeeth = null;
+        }
+        return n.GearCount is null && n.ChainringTeeth is null && n.AppHandlesShifting is null ? null : n;
+    }
+}
+
 public sealed class Profile
 {
     public string Name { get; set; } = "Par défaut";
+
+    /// <summary>Réglages du trainer propres à ce profil (profils d'appli seulement) ; null = réglages généraux.</summary>
+    public TrainerOverrides? Trainer { get; set; }
 
     /// <summary>
     /// Assignations. Le dictionnaire publié n'est JAMAIS modifié en place une fois le profil en service : chaque changement
@@ -62,7 +97,7 @@ public sealed class Profile
 
     public Profile Clone()
     {
-        var p = new Profile { Name = Name };
+        var p = new Profile { Name = Name, Trainer = Trainer?.Clone() };
         foreach (var (k, v) in Bindings)
             p.Bindings[k] = new ButtonBinding
             {

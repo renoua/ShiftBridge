@@ -63,7 +63,9 @@ public static class FtmsCodec
         return copy;
     }
 
-    public static Guid BaseUuid(ushort shortUuid) => new($"0000{shortUuid:x4}-0000-1000-8000-00805f9b34fb");
+    /// <summary>UUID 16 bits → UUID complet de la base Bluetooth. Construit par composants : appelé à chaque annonce reçue, il
+    /// formatait puis analysait une chaîne à chaque fois.</summary>
+    public static Guid BaseUuid(ushort shortUuid) => new(shortUuid, 0, 0x1000, 0x80, 0x00, 0x00, 0x80, 0x5f, 0x9b, 0x34, 0xfb);
 
     /// <summary>Set Indoor Bike Simulation Parameters : [0x11, vent(s16, 0,001 m/s), pente(s16, 0,01 %), crr(u8), cw(u8)].</summary>
     public static bool TryParseSimulation(ReadOnlySpan<byte> cp, out SimulationParams p)
@@ -147,16 +149,29 @@ public static class FtmsCodec
         return true;
     }
 
-    /// <summary>Retourne une copie dont la vitesse est multipliée par <paramref name="factor"/> (vitesse virtuelle).</summary>
+    /// <summary>
+    /// Retourne une copie dont la vitesse est multipliée par <paramref name="factor"/> (vitesse virtuelle) : la vitesse
+    /// instantanée (absente si « More Data ») et, si le trainer l'envoie, la vitesse moyenne, pour que l'appli voie des valeurs
+    /// cohérentes entre elles.
+    /// </summary>
     public static byte[] ScaleSpeed(ReadOnlySpan<byte> data, double factor)
     {
         var copy = data.ToArray();
-        if (copy.Length < 4 || (copy[0] & 0x01) != 0) return copy;
-        int raw = copy[2] | (copy[3] << 8);
-        int scaled = (int)Math.Clamp(Math.Round(raw * factor), 0, ushort.MaxValue);
-        copy[2] = (byte)(scaled & 0xFF);
-        copy[3] = (byte)((scaled >> 8) & 0xFF);
+        if (copy.Length < 2) return copy;
+        ushort flags = (ushort)(copy[0] | (copy[1] << 8));
+        int offset = 2;
+        if ((flags & 0x01) == 0) { ScaleU16(copy, offset, factor); offset += 2; } // vitesse instantanée
+        if ((flags & 0x02) != 0) ScaleU16(copy, offset, factor);                    // vitesse moyenne
         return copy;
+    }
+
+    private static void ScaleU16(byte[] data, int offset, double factor)
+    {
+        if (data.Length < offset + 2) return;
+        int raw = data[offset] | (data[offset + 1] << 8);
+        int scaled = (int)Math.Clamp(Math.Round(raw * factor), 0, ushort.MaxValue);
+        data[offset] = (byte)(scaled & 0xFF);
+        data[offset + 1] = (byte)((scaled >> 8) & 0xFF);
     }
 
     /// <summary>Réponse du point de contrôle : [0x80, opcode demandé, résultat].</summary>

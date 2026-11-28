@@ -104,12 +104,19 @@ public sealed class BleTrainerLink : ITrainerLink
         throw new IOException(Loc.Fmt(Strings.Err_UnknownCharacteristic, uuid));
     }
 
-    private void OnValueChanged(Guid service, Guid characteristic, byte[] data) => Notification?.Invoke(characteristic, data);
+    // Appelés sur un fil du système Bluetooth (Binder Android, file CoreBluetooth) : une exception du proxy ne doit pas en sortir.
+    private void OnValueChanged(Guid service, Guid characteristic, byte[] data)
+    {
+        try { Notification?.Invoke(characteristic, data); }
+        catch (Exception ex) { Log?.Invoke($"Traitement d'une notification du trainer en échec : {ex.Message}"); }
+    }
 
     private void OnDisconnected()
     {
         if (_disposed) return;
-        if (Interlocked.Exchange(ref _disconnectRaised, 1) == 0) Disconnected?.Invoke();
+        if (Interlocked.Exchange(ref _disconnectRaised, 1) != 0) return;
+        try { Disconnected?.Invoke(); }
+        catch (Exception ex) { Log?.Invoke($"Traitement de la déconnexion du trainer en échec : {ex.Message}"); }
     }
 
     public async ValueTask DisposeAsync()

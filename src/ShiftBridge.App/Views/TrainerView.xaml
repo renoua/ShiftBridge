@@ -37,6 +37,22 @@
                 </Grid>
             </Border>
 
+            <!-- Réglages venant du profil de l'appli connectée -->
+            <Border Style="{StaticResource Card}" Visibility="{Binding TrainerSettingsNotice, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding TrainerSettingsNotice}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- À vérifier : le proxy tourne depuis une minute sans appli reliée -->
+            <Border Style="{StaticResource Card}" BorderBrush="{StaticResource Warning}"
+                    Visibility="{Binding ShowTrainerChecklist, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Checklist_Title}" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="{x:Static loc:Strings.Checklist_1}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="{x:Static loc:Strings.Checklist_2}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock Text="{x:Static loc:Strings.Checklist_3}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
             <!-- Connexion au trainer -->
             <Border Style="{StaticResource Card}">
                 <StackPanel>
@@ -122,7 +138,7 @@
             </Border>
 
             <!-- Avancé : réglages rarement utiles (le cardio est dans Appareils, la superposition dans Réglages) -->
-            <Expander Header="{x:Static loc:Strings.Common_AdvancedShort}" Style="{StaticResource AdvancedExpander}">
+            <Expander Header="{x:Static loc:Strings.Common_AdvancedShort}" Style="{StaticResource AdvancedExpander}" IsExpanded="{Binding TrainerAdvancedOpen}">
                 <StackPanel>
                     <!-- Adresse manuelle du trainer Wi-Fi -->
                     <Border Style="{StaticResource Card}" Visibility="{Binding UseWifi, Converter={StaticResource BoolToVis}}">
@@ -147,6 +163,8 @@
                                 <Button Content="{x:Static loc:Strings.Trainer_Measure}" Command="{Binding MeasureDrivetrainCommand}" Margin="0,0,8,0" />
                                 <Button Content="{x:Static loc:Strings.Trainer_UseMeasure}" Command="{Binding UseMeasuredRatioCommand}" />
                             </StackPanel>
+                            <ProgressBar IsIndeterminate="True" Height="4" Margin="0,10,0,0" Foreground="{StaticResource Accent}"
+                                         Visibility="{Binding IsMeasuring, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding MeasureResult}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
@@ -168,11 +186,11 @@
 
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <StackPanel Margin="0,0,16,0">
-                                    <TextBlock Text="{x:Static loc:Strings.Trainer_RiderWeight}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding RiderWeightLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
                                     <TextBox Text="{Binding RiderWeightText, UpdateSourceTrigger=PropertyChanged}" Width="80" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Text="{x:Static loc:Strings.Trainer_BikeWeight}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                    <TextBlock Text="{Binding BikeWeightLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
                                     <TextBox Text="{Binding BikeWeightText, UpdateSourceTrigger=PropertyChanged}" Width="80" />
                                 </StackPanel>
                             </StackPanel>

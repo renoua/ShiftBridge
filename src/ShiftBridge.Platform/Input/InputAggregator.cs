@@ -13,15 +13,20 @@ public sealed class InputAggregator
     private readonly Dictionary<string, HashSet<ButtonKey>> _bySource = [];
     private readonly Dictionary<ButtonKey, int> _count = [];
 
-    /// <summary>Remplace l'état complet d'une source (manette, joystick…) et renvoie les changements visibles.</summary>
+    /// <summary>Résultat sans changement, partagé (les appelants ne font que lire Count) : aucune allocation par rapport.</summary>
+    private static readonly List<ButtonEvent> NoEvents = [];
+    private static readonly HashSet<ButtonKey> NoKeys = [];
+
+    /// <summary>Remplace l'état complet d'une source (manette, joystick…) et renvoie les changements visibles (à ne pas modifier).</summary>
     public List<ButtonEvent> Replace(string source, IReadOnlySet<ButtonKey> pressed)
     {
         lock (_lock)
         {
+            var old = _bySource.GetValueOrDefault(source) ?? NoKeys;
+            // Joysticks : jusqu'à 1000 rapports par seconde, presque tous identiques au précédent. Rien à copier ni à comparer,
+            // ni à allouer.
+            if (old.Count == pressed.Count && old.SetEquals(pressed)) return NoEvents;
             var events = new List<ButtonEvent>();
-            var old = _bySource.GetValueOrDefault(source) ?? [];
-            // Joysticks : jusqu'à 1000 rapports par seconde, presque tous identiques au précédent. Rien à copier ni à comparer.
-            if (old.Count == pressed.Count && old.SetEquals(pressed)) return events;
             foreach (var k in old)
                 if (!pressed.Contains(k)) Release(k, events);
             foreach (var k in pressed)

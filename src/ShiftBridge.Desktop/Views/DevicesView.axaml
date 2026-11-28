@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:ShiftBridge.Core.Localization"
              xmlns:vm="using:ShiftBridge.Presentation"
+             xmlns:app="using:ShiftBridge.Desktop"
              x:Class="ShiftBridge.Desktop.Views.DevicesView" x:DataType="vm:MainViewModel" x:Name="DevicesPage">
   <ScrollViewer>
     <StackPanel Spacing="14" Margin="0,18,0,24">
@@ -13,6 +14,7 @@
         <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center" Content="{x:Static loc:Strings.Devices_Scan}" Command="{Binding StartScanCommand}" />
       </Grid>
       <TextBlock Classes="detail" Text="{x:Static loc:Strings.Devices_Scanning}" IsVisible="{Binding IsScanning}" />
+      <TextBlock Text="{Binding DeviceMessage}" TextWrapping="Wrap" IsVisible="{Binding DeviceMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <!-- Aucune manette encore vue : quoi faire -->
       <Border Classes="card" IsVisible="{Binding !Devices.Count}">
         <StackPanel Spacing="6" HorizontalAlignment="Center">
@@ -25,20 +27,32 @@
           <DataTemplate x:DataType="vm:DeviceRowViewModel">
             <Border Classes="card" Margin="0,0,0,8">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                <Ellipse Classes="badge" Fill="{Binding State, Converter={StaticResource StateBrush}}" />
+                <app:StatusBadge State="{Binding State}" />
                 <StackPanel Grid.Column="1" Spacing="4" ToolTip.Tip="{Binding Detail}">
                   <TextBlock Classes="section" Text="{Binding Title}" />
                   <TextBlock Classes="detail" Text="{Binding StateText}" />
                   <TextBlock Classes="detail" Text="{Binding BatteryText}" IsVisible="{Binding HasBattery}" />
                 </StackPanel>
+                <!-- Actions principales visibles ; renommer, vibrer et oublier dans le menu ⋯ (Oublier n'est plus à un clic par erreur) -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Content="{x:Static loc:Strings.Dev_Pair}" IsVisible="{Binding CanPair}"
+                  <Button Content="{x:Static loc:Strings.Dev_Pair}" IsVisible="{Binding CanPair}" IsEnabled="{Binding IsIdle}"
                           Command="{Binding #DevicesPage.DataContext.PairDeviceCommand}" CommandParameter="{Binding}" />
-                  <Button Content="{Binding ActionText}" Command="{Binding #DevicesPage.DataContext.ToggleDeviceCommand}" CommandParameter="{Binding}" />
-                  <Button Content="{x:Static loc:Strings.Dev_Rename}" Command="{Binding #DevicesPage.DataContext.RenameDeviceCommand}" CommandParameter="{Binding}" />
-                  <Button Content="{x:Static loc:Strings.Devices_Vibrate}" IsVisible="{Binding CanVibrate}"
-                          Command="{Binding #DevicesPage.DataContext.VibrateDeviceCommand}" CommandParameter="{Binding}" />
-                  <Button Content="{x:Static loc:Strings.Devices_Forget}" Command="{Binding #DevicesPage.DataContext.ForgetDeviceCommand}" CommandParameter="{Binding}" />
+                  <Button Content="{Binding ActionText}" IsEnabled="{Binding IsIdle}"
+                          Command="{Binding #DevicesPage.DataContext.ToggleDeviceCommand}" CommandParameter="{Binding}" />
+                  <Button Content="⋯" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{x:Static loc:Strings.Devices_MoreActions}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Devices_MoreActions}">
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="{Binding Detail}" IsEnabled="False" />
+                        <Separator />
+                        <MenuItem Header="{x:Static loc:Strings.Dev_Rename}" Command="{Binding #DevicesPage.DataContext.RenameDeviceCommand}" CommandParameter="{Binding}" />
+                        <MenuItem Header="{x:Static loc:Strings.Devices_Vibrate}" IsEnabled="{Binding CanVibrate}"
+                                  Command="{Binding #DevicesPage.DataContext.VibrateDeviceCommand}" CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="{x:Static loc:Strings.Devices_Forget}" Command="{Binding #DevicesPage.DataContext.ForgetDeviceCommand}" CommandParameter="{Binding}" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
                 </StackPanel>
               </Grid>
             </Border>
@@ -51,6 +65,7 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Classes="section" Text="{x:Static loc:Strings.Hr_Title}" />
+          <TextBlock Classes="detail" Text="{x:Static loc:Strings.Hr_Help}" TextWrapping="Wrap" />
           <TextBlock Classes="detail" Text="{Binding HeartRateStatus}" />
           <ComboBox ItemsSource="{Binding FoundHeartRateSensors}" SelectedItem="{Binding SelectedHeartRateSensor}"
                     PlaceholderText="{x:Static loc:Strings.List_HrEmpty}"

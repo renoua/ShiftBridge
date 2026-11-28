@@ -54,7 +54,7 @@ Pour publier : créer la release GitHub avec le fichier **`ShiftBridge.exe`** (c
 
 ## macOS
 
-L’application pour Mac Apple Silicon (macOS 13 ou plus, contribution de Donald Munro) utilise le Bluetooth pour les appareils et OpenBikeControl TCP ou DirCon pour les applications d’entraînement. Voir [la compilation, l’utilisation et la distribution sur macOS](docs/macos.md).
+L’application pour Mac Apple Silicon et Intel (macOS 13 ou plus, contribution de Donald Munro) utilise le Bluetooth pour les appareils et OpenBikeControl TCP ou DirCon pour les applications d’entraînement. Voir [la compilation, l’utilisation et la distribution sur macOS](docs/macos.md).
 
 ## Android
 
@@ -77,13 +77,13 @@ Même logique que sur Windows (mêmes manettes, mêmes touches, même virtual sh
 
 Ces manettes se verrouillent environ une minute après la connexion si Zwift ne les a pas « déverrouillées » dans les dernières 24 h (le service Zwift n'est alors plus exposé). ShiftBridge détecte le verrouillage et reconnecte automatiquement ; pour un déverrouillage durable, ouvrez l'application Zwift, connectez la manette 10 à 30 s, fermez Zwift complètement, puis revenez dans ShiftBridge. L'assistant intégré est prévu pour une version suivante.
 
-## État du projet (v0.26.0)
+## État du projet (v0.27.0)
 
 > **Testé avec un matériel limité.** ShiftBridge a été essayé par son auteur sur un petit nombre de manettes, d'appareils et d'applications. D'autres modèles, trainers, firmwares ou applications peuvent se comporter différemment : considérez-le comme une **bêta**. Les retours sont bienvenus (page *Réglages* → journal de diagnostic, puis une [issue GitHub](https://github.com/renoua/ShiftBridge/issues)). Dans le tableau, « à valider sur matériel réel » signifie « pas encore confirmé sur un éventail large de matériel ».
 
 | Fonction | État |
 |---|---|
-| Analyse des trames Play / Click / Ride, mapping, vitesse virtuelle, répétition sur appui long, cycle de vie (déconnexion, arrêt, clients bloqués, configuration) | Testé (707 tests automatisés, trames construites à la main) |
+| Analyse des trames Play / Click / Ride, mapping, vitesse virtuelle, répétition sur appui long, cycle de vie (déconnexion, arrêt, clients bloqués, configuration) | Testé (758 tests automatisés, trames construites à la main) |
 | Langue de l'interface : français si le système est en français (fr-FR, fr-BE, fr-CH, fr-CA…), anglais sinon ; sélecteur Automatique / Français / English dans les options avancées (pris en compte au redémarrage). Les textes sont dans `src/ShiftBridge.Core/Localization/Strings.resx` (anglais) et `Strings.fr.resx` (français). Le journal Diagnostic reste en français | Testé (cohérence des ressources, choix de la langue, rendu des libellés) ; **rendu à l'écran non vérifié** (Windows et Android) |
 | Clavier, télécommandes HID, manettes Xbox et joysticks (Windows) : identité de touche ouverte, fusion multi-périphériques, mapping XInput/HID, chaîne jusqu'à l'OBC | Testé avec un faux fournisseur d'entrées |
 | Manette Nintendo Switch Pro Controller en Bluetooth (rapport complet 0x30, décodage vérifié sur des rapports réels) | Testé sur matériel réel : boutons, croix, sticks, L/R, ZL/ZR |
@@ -100,6 +100,8 @@ Ces manettes se verrouillent environ une minute après la connexion si Zwift ne 
 | Android : scan, connexion GATT des manettes et du trainer, OBC Bluetooth périphérique, service de premier plan, mDNS sous Android | Écrit, **jamais exécuté sur un appareil** : à valider sur matériel réel (le Bluetooth ne fonctionne pas dans l'émulateur) |
 | Zone de notification (Windows) : info-bulle avec la vitesse, menu vitesse + / − / centrale, virtual shifting, affichage et verrouillage de la superposition | Implémenté ; menu **non encore exercé à l'écran** |
 | Assistant de démarrage (0.26) et sauvegarde des réglages (export / import) | Windows : assistant vérifié à l'écran ; export / import testés (aller-retour, clés SRAM exclues, fichiers invalides) ; Android et macOS : compilent (macOS : vues communes), **rendu à vérifier** |
+| Nouveautés 0.27 : rapport de diagnostic à copier et journal à enregistrer, testeur de touches (rien n'est envoyé à l'appli), unités impériales, réglages du trainer propres à chaque appli, liste « À régler » de l'Accueil avec la marche à suivre, boîtes de dialogue au thème sombre (Windows) | Logique testée (rapport, unités, réglages par appli, testeur) ; Windows et Android : compilent, **rendu à vérifier** |
+| macOS en arrière-plan (0.27) : icône de la barre des menus avec la vitesse, superposition, ouverture à la session, fermeture qui cache la fenêtre ; application universelle Apple Silicon et Intel | Compilé par la CI seulement ; **à vérifier sur un Mac** (Intel compris) |
 | Assistant Click v2, chiffrement Play | Non implémenté |
 
 ## Compiler

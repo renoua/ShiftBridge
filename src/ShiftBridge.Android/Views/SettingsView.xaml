@@ -43,6 +43,16 @@
                             SemanticProperties.Description="{x:Static loc:Strings.Lang_Label}" />
                     <Label Text="{x:Static loc:Strings.Lang_RestartNoteAndroid}" Style="{StaticResource Caption}"
                            IsVisible="{Binding LanguageRestartNeeded}" />
+                    <Button Text="{x:Static loc:Strings.Lang_RestartNow}" Command="{Binding RestartNowCommand}" HorizontalOptions="Start"
+                            IsVisible="{Binding CanRestartForLanguage}" />
+
+                    <!-- Unités : vitesse, poids, distance par tour de pédale -->
+                    <HorizontalStackLayout Spacing="0" Margin="0,8,0,0">
+                        <Label Text="{x:Static loc:Strings.Units_Label}" Style="{StaticResource Caption}" FontAttributes="Bold" VerticalOptions="Center" />
+                        <ctl:InfoButton Heading="{x:Static loc:Strings.Units_Label}" Message="{x:Static loc:Strings.Units_Tip}" />
+                    </HorizontalStackLayout>
+                    <Picker ItemsSource="{Binding UnitOptions}" ItemDisplayBinding="{Binding Name, x:DataType=vm:UnitOption}" SelectedItem="{Binding SelectedUnitOption}"
+                            SemanticProperties.Description="{x:Static loc:Strings.Units_Label}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -71,6 +81,10 @@
                     </Grid>
                     <Button Text="{x:Static loc:Strings.Settings_OpenDiagnostic}" Command="{Binding NavigateCommand}" CommandParameter="diagnostic" HorizontalOptions="Start" />
                     <Button Text="{x:Static loc:Strings.Settings_OpenOnboarding}" Command="{Binding OpenOnboardingCommand}" HorizontalOptions="Start" />
+                    <HorizontalStackLayout Spacing="10">
+                        <Switch IsToggled="{Binding ShowNextStepBanner}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Settings_ShowNextStep}" />
+                        <Label Text="{x:Static loc:Strings.Settings_ShowNextStep}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                    </HorizontalStackLayout>
                     <Label Style="{StaticResource Caption}" Text="{x:Static loc:Strings.Settings_ToolsHelp}" />
                     <Button Text="{x:Static loc:Strings.Settings_PrivacyPolicy}" Command="{Binding OpenPrivacyPolicyCommand}" HorizontalOptions="Start" Margin="0,8,0,0" />
                     <Label Style="{StaticResource Caption}" Text="{x:Static loc:Strings.Settings_PrivacyHelp}" />

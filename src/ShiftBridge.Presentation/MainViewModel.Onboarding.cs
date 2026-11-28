@@ -63,8 +63,29 @@ public sealed partial class MainViewModel
             _permissionsRequested = true;
             await _host.RequestPermissionsAsync();
         }
+        // Quitter l'étape Trainer avec un trainer choisi démarre le proxy : l'étape suivante demande de choisir « ShiftBridge
+        // Trainer » dans l'appli, qui n'existait pas encore (le proxy ne démarrait qu'au récapitulatif).
+        if (OnboardingStep == OnboardingStep.Trainer && CanStartFromOnboarding && ToggleProxyCommand.CanExecute(null))
+            await ToggleProxyCommand.ExecuteAsync(null);
         if (OnboardingStep < LastOnboardingStep) OnboardingStep++;
         else CompleteOnboarding();
+    }
+
+    // Étape « Appli » : deux voyants distincts. Avant, un seul voyant passait au vert dès que la manette était reçue, ce qui
+    // laissait croire que tout était prêt alors que l'appli n'utilisait pas encore « ShiftBridge Trainer ».
+    [ObservableProperty] private UiState _controllerLinkState = UiState.Waiting;
+    [ObservableProperty] private string _controllerLinkText = Strings.Onb_LinkControllerWaiting;
+    [ObservableProperty] private UiState _trainerLinkState = UiState.Off;
+    [ObservableProperty] private string _trainerLinkText = Strings.Onb_LinkTrainerOff;
+
+    private void RefreshOnboardingLinks()
+    {
+        bool controller = new[] { _ble, _tcp, _dircon }.Any(t => t is { HasClient: true });
+        ControllerLinkState = controller ? UiState.Ok : UiState.Waiting;
+        ControllerLinkText = controller ? Strings.Onb_LinkController : Strings.Onb_LinkControllerWaiting;
+        TrainerLinkState = !_bridge.TrainerProxyActive ? UiState.Off : _bridge.TrainerProxyHasApp ? UiState.Ok : UiState.Waiting;
+        TrainerLinkText = !_bridge.TrainerProxyActive ? Strings.Onb_LinkTrainerOff
+            : _bridge.TrainerProxyHasApp ? Strings.Onb_LinkTrainer : Strings.Onb_LinkTrainerWaiting;
     }
 
     [RelayCommand]
@@ -82,6 +103,22 @@ public sealed partial class MainViewModel
     {
         OnboardingStep = OnboardingStep.Welcome;
         CurrentPage = Pages.Onboarding;
+        // Relancer l'assistant, c'est vouloir être guidé : le bandeau « Prochaine étape » masqué revient ensuite.
+        if (_config.HideNextStep) { _config.HideNextStep = false; SaveConfig(); OnPropertyChanged(nameof(ShowNextStepBanner)); }
+    }
+
+    /// <summary>Réglages : afficher le bandeau « Prochaine étape » de l'Accueil (décochable, à la différence de « Masquer »).</summary>
+    public bool ShowNextStepBanner
+    {
+        get => !_config.HideNextStep;
+        set
+        {
+            if (_config.HideNextStep == !value) return;
+            _config.HideNextStep = !value;
+            SaveConfig();
+            OnPropertyChanged();
+            RefreshSummaries();
+        }
     }
 
     /// <summary>Masque le bandeau « Prochaine étape » de l'Accueil (utilisateur sans trainer, clavier seul…).</summary>
@@ -90,6 +127,7 @@ public sealed partial class MainViewModel
     {
         _config.HideNextStep = true;
         SaveConfig();
+        OnPropertyChanged(nameof(ShowNextStepBanner));
         RefreshSummaries();
     }
 

@@ -4,14 +4,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:ShiftBridge.Presentation;assembly=ShiftBridge.Presentation"
              x:DataType="vm:MainViewModel">
-    <ScrollView><Grid RowDefinitions="Auto,Auto" Padding="16,16" RowSpacing="10">
-        <VerticalStackLayout Grid.Row="0" Spacing="10">
+    <!-- Commandes en haut (défilantes), journal en bas dans sa propre ligne : il n'est plus pris dans le défilement de la page -->
+    <Grid RowDefinitions="*,*" Padding="16,16" RowSpacing="10">
+        <ScrollView Grid.Row="0">
+        <VerticalStackLayout Spacing="10">
             <Label Style="{StaticResource Caption}"
                    Text="{x:Static loc:Strings.Diag_Intro}" />
-            <HorizontalStackLayout Spacing="8">
-                <Button Text="{x:Static loc:Strings.Diag_Copy}" Command="{Binding CopyLogCommand}" />
-                <Button Text="{x:Static loc:Strings.Diag_Clear}" Command="{Binding ClearLogCommand}" Style="{StaticResource GhostButton}" />
-            </HorizontalStackLayout>
+            <!-- Rapport complet à joindre à un signalement de problème -->
+            <FlexLayout Wrap="Wrap" AlignItems="Center">
+                <Button Text="{x:Static loc:Strings.Report_Copy}" Command="{Binding CopyDiagnosticReportCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+                <Button Text="{x:Static loc:Strings.Report_Save}" Command="{Binding SaveLogCommand}" Margin="0,0,0,6" />
+            </FlexLayout>
+            <Label Text="{Binding ReportStatus}" Style="{StaticResource Caption}" TextColor="{StaticResource Success}"
+                   IsVisible="{Binding ReportStatus, Converter={StaticResource HasText}}" />
+            <FlexLayout Wrap="Wrap" AlignItems="Center">
+                <Button Text="{x:Static loc:Strings.Diag_Copy}" Command="{Binding CopyLogCommand}" Margin="0,0,8,6" />
+                <Button Text="{x:Static loc:Strings.Diag_Clear}" Command="{Binding ClearLogCommand}" Style="{StaticResource GhostButton}" Margin="0,0,0,6" />
+            </FlexLayout>
             <Label Text="{Binding LogStatus}" Style="{StaticResource Caption}" TextColor="{StaticResource Success}"
                    IsVisible="{Binding LogStatus, Converter={StaticResource HasText}}" />
             <HorizontalStackLayout Spacing="10">
@@ -48,8 +57,11 @@
                 <Button Grid.Column="1" Text="{x:Static loc:Strings.Diag_Add}" Command="{Binding AddNoteCommand}" />
             </Grid>
         </VerticalStackLayout>
+        </ScrollView>
 
-        <Editor Grid.Row="1" HeightRequest="320" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" FontFamily="monospace" FontSize="11"
-                BackgroundColor="{StaticResource Sidebar}" TextColor="{StaticResource TextMuted}" />
-    </Grid></ScrollView>
+        <!-- Suit les nouvelles lignes (code-behind) -->
+        <Editor x:Name="LogEditor" Grid.Row="1" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" FontFamily="monospace" FontSize="11"
+                BackgroundColor="{StaticResource Sidebar}" TextColor="{StaticResource TextMuted}" TextChanged="OnLogChanged"
+                SemanticProperties.Description="{x:Static loc:Strings.Nav_Diagnostic}" />
+    </Grid>
 </ContentView>

@@ -8,6 +8,9 @@ namespace ShiftBridge.Core.Controllers.Decoders;
 /// Opcodes : 0x20 hello (charge utile : nombre de vitesses), 0x09 pignon arrière (brut), 0x11 plateau avant (brut), 0x0A batterie (%).
 /// Un pignon brut qui DIMINUE = vitesse + ; qui augmente = vitesse −. Une réponse portant « EE EE EE » = mauvais code PIN.
 /// </summary>
+/// <summary>Le groupe L-TWOO a refusé le code PIN (réponse « EE EE EE »).</summary>
+public sealed class LtwooPinRejectedException() : InvalidOperationException("code PIN refusé par le groupe");
+
 public sealed class LtwooDecoder : IButtonDecoder, IPollingDecoder
 {
     private const byte Header = 0xA5, ReplyHeader = 0x5A, Filler = 0x46;
@@ -46,7 +49,7 @@ public sealed class LtwooDecoder : IButtonDecoder, IPollingDecoder
         // Le groupe renvoie EE EE EE à la place du code PIN (octets 1 à 3) quand il le refuse. Chercher ce motif ailleurs
         // (données, somme) pouvait signaler à tort un mauvais code.
         if (data[1] == 0xEE && data[2] == 0xEE && data[3] == 0xEE)
-            throw new InvalidOperationException("code PIN refusé par le groupe");
+            throw new LtwooPinRejectedException();
         byte xor = 0;
         foreach (var b in data) xor ^= b;
         if (xor != 0) return null;

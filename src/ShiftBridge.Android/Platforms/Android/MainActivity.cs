@@ -16,7 +16,6 @@ public class MainActivity : MauiAppCompatActivity
     private const int PermissionRequestCode = 4001;
     internal const int BluetoothEnableRequestCode = 4002;
 
-    private BluetoothStateReceiver? _bluetoothReceiver;
     private TaskCompletionSource? _permissionRequest;
 
     /// <summary>Activité affichée (demande de permissions lancée par l'assistant de démarrage).</summary>
@@ -26,10 +25,7 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         Current = this;
-
-        // Suit l'état du Bluetooth : la demande d'activation, les réglages rapides et les réglages système aboutissent tous ici.
-        _bluetoothReceiver = new BluetoothStateReceiver();
-        RegisterReceiver(_bluetoothReceiver, new IntentFilter(global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged));
+        // L'état du Bluetooth est suivi par AppRuntime (contexte de l'application), activité affichée ou non.
 
         var missing = BridgePermissions.Missing(this);
         UpdatePermissionBanner();
@@ -66,23 +62,7 @@ public class MainActivity : MauiAppCompatActivity
     {
         if (Current == this) Current = null;
         _permissionRequest?.TrySetResult(); // l'assistant n'attend pas une réponse qui ne viendra plus
-        if (_bluetoothReceiver is not null)
-        {
-            try { UnregisterReceiver(_bluetoothReceiver); } catch { /* déjà désenregistré */ }
-            _bluetoothReceiver = null;
-        }
         base.OnDestroy();
-    }
-
-    private sealed class BluetoothStateReceiver : BroadcastReceiver
-    {
-        public override void OnReceive(Context? context, Intent? intent)
-        {
-            if (intent?.Action != global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged) return;
-            var state = (global::Android.Bluetooth.State)intent.GetIntExtra(global::Android.Bluetooth.BluetoothAdapter.ExtraState, -1);
-            if (state == global::Android.Bluetooth.State.On) AppRuntime.ViewModel.OnBluetoothTurnedOn();
-            else if (state == global::Android.Bluetooth.State.Off) AppRuntime.ViewModel.SetBluetoothOff(true);
-        }
     }
 
     private bool _bluetoothWasMissing;

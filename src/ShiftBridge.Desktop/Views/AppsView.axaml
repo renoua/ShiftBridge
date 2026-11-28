@@ -10,7 +10,7 @@
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Classes="section" Text="{x:Static loc:Strings.Apps_HowConnects}" />
-          <CheckBox Content="{x:Static loc:Strings.Net_ObcNetwork}" IsChecked="{Binding EnableNetwork}" />
+          <CheckBox Content="{x:Static loc:Strings.Apps_WifiLan}" IsChecked="{Binding EnableNetwork}" />
           <TextBlock Classes="detail" Margin="30,0,0,0" Text="{Binding NetworkStatus}" />
           <CheckBox Content="{x:Static loc:Strings.Apps_DirCon}" IsChecked="{Binding EnableDirCon}" />
           <TextBlock Classes="detail" Margin="30,0,0,0" Text="{Binding DirConStatus}" />

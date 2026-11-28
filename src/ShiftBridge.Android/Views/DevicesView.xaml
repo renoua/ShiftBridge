@@ -20,6 +20,7 @@
             </Grid>
             <Button Text="{x:Static loc:Strings.Devices_Scan}" Command="{Binding StartScanCommand}" Style="{StaticResource PrimaryButton}"
                     HorizontalOptions="Start" Margin="0,0,0,12" />
+            <Label Text="{Binding DeviceMessage}" Margin="0,0,0,12" IsVisible="{Binding DeviceMessage, Converter={StaticResource HasText}}" />
 
             <!-- Aucune manette -->
             <Border Style="{StaticResource Card}" Padding="24"
@@ -35,21 +36,24 @@
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="vm:DeviceRowViewModel">
                         <Border Style="{StaticResource Card}">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <!-- Boutons sous le titre, avec retour à la ligne : rien n'est écrasé sur un écran étroit -->
+                            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
                                 <ctl:StatusBadge Grid.Column="0" State="{Binding State}" />
                                 <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
                                     <Label Text="{Binding Title}" FontSize="15" FontAttributes="Bold" />
-                                    <HorizontalStackLayout Spacing="10">
-                                        <Label Text="{Binding StateText}" Style="{StaticResource Caption}" />
+                                    <FlexLayout Wrap="Wrap">
+                                        <Label Text="{Binding StateText}" Style="{StaticResource Caption}" Margin="0,0,10,0" />
                                         <Label Text="{Binding BatteryText}" Style="{StaticResource Caption}" IsVisible="{Binding HasBattery}" />
-                                    </HorizontalStackLayout>
+                                    </FlexLayout>
                                 </VerticalStackLayout>
-                                <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
-                                    <Button Text="{x:Static loc:Strings.Dev_Pair}" Clicked="OnPairClicked" Padding="12,0" IsVisible="{Binding CanPair}" />
-                                    <Button Text="{Binding ActionText}" Clicked="OnToggleClicked" Padding="12,0" />
-                                    <Button Text="⋮" Clicked="OnMoreClicked" Style="{StaticResource GhostButton}" Padding="8,0" MinimumWidthRequest="48" MinimumHeightRequest="48"
-                                            SemanticProperties.Description="{x:Static loc:Strings.Devices_MoreActions}" />
-                                </HorizontalStackLayout>
+                                <Button Grid.Column="2" Text="⋮" Clicked="OnMoreClicked" Style="{StaticResource GhostButton}" Padding="8,0" MinimumWidthRequest="48" MinimumHeightRequest="48"
+                                        IsEnabled="{Binding IsIdle}" VerticalOptions="Center"
+                                        SemanticProperties.Description="{x:Static loc:Strings.Devices_MoreActions}" />
+                                <FlexLayout Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Wrap="Wrap" AlignItems="Center">
+                                    <Button Text="{x:Static loc:Strings.Dev_Pair}" Clicked="OnPairClicked" Padding="12,0" Margin="0,0,8,0" IsVisible="{Binding CanPair}"
+                                            IsEnabled="{Binding IsIdle}" />
+                                    <Button Text="{Binding ActionText}" Clicked="OnToggleClicked" Padding="12,0" IsEnabled="{Binding IsIdle}" />
+                                </FlexLayout>
                             </Grid>
                         </Border>
                     </DataTemplate>

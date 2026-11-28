@@ -31,9 +31,24 @@ internal static class BridgePermissions
     public static string? BluetoothProblem(Activity activity)
     {
         bool bluetoothMissing = Missing(activity).Any(p => p != AndroidPermission.PostNotifications);
-        if (!bluetoothMissing) return null;
-        return OperatingSystem.IsAndroidVersionAtLeast(31)
-            ? Strings.Perm_BluetoothDenied
-            : Strings.Perm_LocationNeeded;
+        if (bluetoothMissing)
+            return OperatingSystem.IsAndroidVersionAtLeast(31)
+                ? Strings.Perm_BluetoothDenied
+                : Strings.Perm_LocationNeeded;
+        // Android 6 à 11 : permission accordée mais localisation système coupée = le scan ne rend rien, sans erreur.
+        if (!OperatingSystem.IsAndroidVersionAtLeast(31) && !IsLocationEnabled(activity)) return Strings.Perm_LocationOff;
+        return null;
+    }
+
+    private static bool IsLocationEnabled(Activity activity)
+    {
+        try
+        {
+            if (activity.GetSystemService(Android.Content.Context.LocationService) is not Android.Locations.LocationManager lm) return true;
+            if (OperatingSystem.IsAndroidVersionAtLeast(28)) return lm.IsLocationEnabled;
+            return lm.IsProviderEnabled(Android.Locations.LocationManager.GpsProvider)
+                || lm.IsProviderEnabled(Android.Locations.LocationManager.NetworkProvider);
+        }
+        catch { return true; } // illisible : on ne bloque pas l'utilisateur sur une supposition
     }
 }

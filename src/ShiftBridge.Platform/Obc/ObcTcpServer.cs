@@ -100,7 +100,13 @@ public sealed class ObcTcpServer : IObcTransport
         await Task.WhenAll(snapshot.Select(c => c.SendAsync(message)));
     }
 
-    public void SetBattery(int? percent) => _battery = percent;
+    /// <summary>Batterie la plus faible des manettes : envoyée aussitôt aux applis connectées (et non au prochain statut de 30 s).</summary>
+    public void SetBattery(int? percent)
+    {
+        if (_battery == percent) return;
+        _battery = percent;
+        if (HasClient) _ = SendButtonStateAsync(ObcMessages.EncodeDeviceStatus(percent, true));
+    }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
     {
@@ -108,6 +114,8 @@ public sealed class ObcTcpServer : IObcTransport
         while (!ct.IsCancellationRequested && listener is not null)
         {
             if (await TcpAccept.NextAsync(listener, ct, m => Log?.Invoke(m)) is not { } tcp) break;
+            bool full; lock (_lock) full = _clients.Count >= TcpAccept.MaxClients;
+            if (full) { TcpAccept.Refuse(tcp, m => Log?.Invoke(m)); continue; }
 
             tcp.NoDelay = true; // les appuis de boutons doivent partir immédiatement
             var conn = new ClientConn(tcp);

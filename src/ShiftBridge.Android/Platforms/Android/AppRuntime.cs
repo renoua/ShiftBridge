@@ -25,8 +25,44 @@ internal static class AppRuntime
                 // Le journal de l'appli est aussi dans logcat (tag « ShiftBridge ») : utile pour diagnostiquer une coupure
                 // quand l'écran est éteint ou que l'appareil est branché en adb.
                 vm.LineLogged += line => global::Android.Util.Log.Info("ShiftBridge", line);
-                return _viewModel = vm;
+                _viewModel = vm;
+                RegisterBluetoothReceiver();
+                return vm;
             }
+        }
+    }
+
+    private static BluetoothStateReceiver? _bluetoothReceiver;
+
+    /// <summary>
+    /// Suit l'état du Bluetooth pour TOUT le processus (demande d'activation, réglages rapides, réglages système). Enregistré
+    /// avec le contexte de l'application, et non par l'activité : le pont tourne aussi sans elle (retour arrière, activité
+    /// récupérée par le système, service relancé), et les coupures n'étaient alors plus vues.
+    /// </summary>
+    private static void RegisterBluetoothReceiver()
+    {
+        if (_bluetoothReceiver is not null) return;
+        _bluetoothReceiver = new BluetoothStateReceiver();
+        try
+        {
+            global::Android.App.Application.Context.RegisterReceiver(_bluetoothReceiver,
+                new global::Android.Content.IntentFilter(global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged));
+        }
+        catch { _bluetoothReceiver = null; }
+    }
+
+    private sealed class BluetoothStateReceiver : global::Android.Content.BroadcastReceiver
+    {
+        public override void OnReceive(global::Android.Content.Context? context, global::Android.Content.Intent? intent)
+        {
+            try
+            {
+                if (intent?.Action != global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged) return;
+                var state = (global::Android.Bluetooth.State)intent.GetIntExtra(global::Android.Bluetooth.BluetoothAdapter.ExtraState, -1);
+                if (state == global::Android.Bluetooth.State.On) ViewModel.OnBluetoothTurnedOn();
+                else if (state == global::Android.Bluetooth.State.Off) ViewModel.SetBluetoothOff(true);
+            }
+            catch { /* récepteur système : aucune exception ne doit en sortir */ }
         }
     }
 
@@ -189,7 +225,7 @@ internal sealed class MauiAppHost : IAppHost
             await Share.Default.RequestAsync(new ShareFileRequest
             {
                 Title = ShiftBridge.Core.Localization.Strings.Backup_Title,
-                File = new ShareFile(path, "application/json"),
+                File = new ShareFile(path, suggestedName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? "text/plain" : "application/json"),
             });
             return true;
         });

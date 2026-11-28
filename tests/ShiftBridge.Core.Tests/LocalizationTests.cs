@@ -237,6 +237,19 @@ public class LocalizationTests
     }
 
     [Fact]
+    public void Singular_and_plural_forms_differ_in_both_languages()
+    {
+        // Une paire _One/_Many identique trahit un « (s) » : chaque forme doit être accordée.
+        foreach (var file in new[] { "Strings.resx", "Strings.fr.resx" })
+        {
+            var values = LoadResx(file);
+            var same = values.Keys.Where(k => k.EndsWith("_One") && values.TryGetValue(k[..^4] + "_Many", out var many) && many == values[k]).ToList();
+            Assert.True(same.Count == 0, $"{file} : formes identiques pour " + string.Join(", ", same));
+            Assert.Empty(values.Where(kv => kv.Value.Contains("(s)")).Select(kv => $"{file}:{kv.Key}"));
+        }
+    }
+
+    [Fact]
     public void Numbers_in_messages_follow_the_regional_format_not_the_ui_language()
     {
         // Texte en anglais sur un système allemand : « 2,43 » comme partout ailleurs dans l'application (jamais un mélange).

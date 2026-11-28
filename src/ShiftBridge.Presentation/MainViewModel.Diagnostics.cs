@@ -54,7 +54,7 @@ public sealed partial class MainViewModel
         insp.Start();
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task CaptureInspectedAsync(InspectedDeviceRowViewModel? row)
     {
         if (row is null) return;
@@ -66,16 +66,30 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task StopInspectorCaptureAsync() => await _bridge.Inspector.StopCaptureAsync();
 
-    [RelayCommand]
-    private async Task ToggleDeviceAsync(DeviceRowViewModel? row)
+    // Commandes par ligne : exécutions simultanées permises (une déconnexion Bluetooth peut prendre plusieurs secondes et
+    // grisait les boutons de TOUTES les lignes), avec un indicateur « occupé » propre à chaque appareil.
+    private readonly HashSet<BleDeviceId> _busyDevices = [];
+
+    private async Task WithDeviceBusyAsync(DeviceRowViewModel row, Func<Task> action)
     {
-        if (row is null) return;
-        if (row.IsConnected) await _bridge.DisconnectAsync(row.Device.Address);
-        else _bridge.Connect(row.Device);
+        if (!_busyDevices.Add(row.Device.Address)) return; // déjà en cours pour cet appareil : pas de double clic
         RefreshDevices();
+        try { await action(); }
+        finally
+        {
+            _busyDevices.Remove(row.Device.Address);
+            RefreshDevices();
+        }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ToggleDeviceAsync(DeviceRowViewModel? row) => row is null ? Task.CompletedTask : WithDeviceBusyAsync(row, async () =>
+    {
+        if (row.IsConnected) await _bridge.DisconnectAsync(row.Device.Address);
+        else _bridge.Connect(row.Device);
+    });
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task VibrateDeviceAsync(DeviceRowViewModel? row)
     {
         if (row?.Controller is not { } c) return;
@@ -83,13 +97,16 @@ public sealed partial class MainViewModel
         await c.VibrateAsync();
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ForgetDeviceAsync(DeviceRowViewModel? row)
     {
         if (row is null) return;
         if (!await _host.ConfirmAsync(Loc.Fmt(Strings.Dev_ConfirmForget, row.Title), Strings.Confirm_Forget)) return;
-        await _bridge.DisconnectAsync(row.Device.Address, forget: true);
-        SaveConfig();
+        await WithDeviceBusyAsync(row, async () =>
+        {
+            await _bridge.DisconnectAsync(row.Device.Address, forget: true);
+            SaveConfig();
+        });
     }
 
     [RelayCommand]
@@ -107,12 +124,16 @@ public sealed partial class MainViewModel
         var controllers = _bridge.Controllers.ToDictionary(c => c.Info.Address);
         var rows = _bridge.SeenDevices
             .OrderBy(d => d.Name).ThenBy(d => d.Address)
-            .Select(d => new DeviceRowViewModel(d, controllers.GetValueOrDefault(d.Address), _bridge.CustomName(d.AddressText)))
+            .Select(d => new DeviceRowViewModel(d, controllers.GetValueOrDefault(d.Address), _bridge.CustomName(d.AddressText))
+            {
+                IsBusy = _busyDevices.Contains(d.Address),
+            })
             .ToList();
         ListMerge.Apply(Devices, rows, r => r.Device.Address, (a, b) => a.ShowsSameAs(b));
         // Un nouveau modèle de manette vient d'être connecté : ses touches (et leurs assignations par défaut) apparaissent,
         // et la config (modèle mémorisé) est enregistrée.
-        if (AddControllerRows()) { ReloadRows(); SaveConfig(); }
+        bool zwiftRows = SyncZwiftRows();
+        if (AddControllerRows() | zwiftRows) { ReloadRows(); SaveConfig(); }
         IsScanning = _bridge.IsScanning;
         RefreshSummaries();
     }
@@ -154,10 +175,27 @@ public sealed partial class MainViewModel
     private bool _logFlushPending;
     private bool _logStale;
 
-    private void AppendLog(string message)
+    // Lignes du pont mises en file depuis n'importe quel fil, puis versées en UNE fois sur le fil de l'interface : avant, chaque
+    // ligne (une par trame en journal détaillé) était postée séparément vers l'interface.
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(DateTime At, string Message)> _pendingLog = new();
+    private int _logDrainScheduled;
+
+    private void EnqueueLog(string message)
+    {
+        _pendingLog.Enqueue((DateTime.Now, message)); // heure de l'événement, et non celle de son affichage
+        if (Interlocked.Exchange(ref _logDrainScheduled, 1) == 0) _ui.Post(DrainLog);
+    }
+
+    private void DrainLog()
+    {
+        Volatile.Write(ref _logDrainScheduled, 0); // avant de vider : une ligne arrivée pendant le vidage reprogramme un passage
+        while (_pendingLog.TryDequeue(out var e)) AppendLog(e.Message, e.At);
+    }
+
+    private void AppendLog(string message, DateTime? at = null)
     {
         LineLogged?.Invoke(message);
-        var line = $"{DateTime.Now:HH:mm:ss.fff}  {message}";
+        var line = $"{at ?? DateTime.Now:HH:mm:ss.fff}  {message}";
         WriteLogFile(line);
         _logLines.Enqueue(line);
         while (_logLines.Count > 500) _logLines.Dequeue();

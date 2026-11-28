@@ -26,7 +26,9 @@ public sealed class MacApp : Application
             var previous = MacBluetoothState.Starting;
             bool closing = false;
             bool stopped = false;
+            bool started = false;
             Task startup = Task.CompletedTask;
+            DesktopShell? shell = null;
 
             void RefreshBluetooth()
             {
@@ -53,6 +55,13 @@ public sealed class MacApp : Application
                 catch (Exception ex) { model.ReportError(ex.Message); }
             }
 
+            void StartOnce()
+            {
+                if (started) return;
+                started = true;
+                startup = StartAsync();
+            }
+
             async Task StopAsync()
             {
                 if (closing) return;
@@ -67,6 +76,8 @@ public sealed class MacApp : Application
                 catch (TimeoutException) { /* on quitte quand même */ }
                 finally
                 {
+                    shell?.Dispose();
+                    MacBackground.EndActivity();
                     await platform.DisposeAsync();
                     stopped = true;
                     desktop.Shutdown();
@@ -76,11 +87,26 @@ public sealed class MacApp : Application
             platform.StateChanged += OnBluetoothStateChanged;
             RefreshBluetooth();
             window.DataContext = model;
-            window.Opened += (_, _) => startup = StartAsync();
+
+            // Arrière-plan : barre des menus, superposition, activité déclarée (App Nap), ouverture à la session.
+            GearOverlayWindow.ClickThrough = MacBackground.SetClickThrough;
+            shell = new DesktopShell(this, model, window, StopAsync);
+            MacBackground.BeginActivity();
+            if (model.StartWithWindows && MacBackground.SetLaunchAtLogin(true) is { } loginError)
+                model.ReportError(Loc.Fmt(Strings.Mac_LoginItemFailed, loginError));
+            model.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.StartWithWindows) && MacBackground.SetLaunchAtLogin(model.StartWithWindows) is { } error)
+                    model.ReportError(Loc.Fmt(Strings.Mac_LoginItemFailed, error));
+            };
+
+            window.Opened += (_, _) => StartOnce();
             window.Closing += (_, e) =>
             {
                 if (stopped) return;
                 e.Cancel = true;
+                // Réglage « fermer cache la fenêtre » : le pont continue, la barre des menus (ou le Dock) la rouvre.
+                if (!closing && model.MinimizeToTray) { window.Hide(); return; }
                 _ = StopAsync();
             };
             desktop.ShutdownRequested += (_, e) =>
@@ -89,7 +115,9 @@ public sealed class MacApp : Application
                 e.Cancel = true;
                 _ = StopAsync();
             };
-            desktop.MainWindow = window;
+            // Démarrage sans fenêtre (ouverture à la session) : le pont démarre aussitôt, la fenêtre s'ouvre depuis la barre des menus.
+            if (model.ShouldStartMinimized) StartOnce();
+            else desktop.MainWindow = window;
         }
         base.OnFrameworkInitializationCompleted();
     }

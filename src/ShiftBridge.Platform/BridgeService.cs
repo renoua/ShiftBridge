@@ -8,6 +8,7 @@ using ShiftBridge.Core.Input;
 using ShiftBridge.Core.Mapping;
 using ShiftBridge.Core.Obc;
 using ShiftBridge.Core.Trainer;
+using ShiftBridge.Core.Zwift;
 using ShiftBridge.Platform.Ble;
 using ShiftBridge.Platform.Controllers;
 using ShiftBridge.Platform.Input;
@@ -53,6 +54,8 @@ public sealed class BridgeService : IAsyncDisposable
         _hub = new BleAdvertisementHub(_platform.CreateScanner());
         _scanner = new ControllerScanner(_hub);
         Inspector = new BleInspector(_hub, _platform.Central);
+        Config = config; // lu par PushKnownDevicesToScanner
+        PushKnownDevicesToScanner();
         Inspector.Log += m => Log?.Invoke(m);
         _trainerScanner = new BleTrainerScanner(_hub);
         _hrScanner = new BleHeartRateScanner(_hub);
@@ -60,6 +63,7 @@ public sealed class BridgeService : IAsyncDisposable
         Config = config;
         _mapping.Profile = _defaultProfile = config.Profile;
         _vsModel.SlopeOnly = config.SlopeOnlyMode;
+        _appHandlesShifting = config.AppHandlesShifting; // profil par défaut actif au départ : réglage général
         _vsModel.TotalMassKg = config.RiderWeightKg + config.BikeWeightKg; // corrections de pente : masse réglée, et non 85 kg fixes
         var saved = new Drivetrain(config.ChainringTeeth, config.CogTeeth);
         Drivetrain = saved.IsValid ? saved : Drivetrain.Default;
@@ -254,6 +258,55 @@ public sealed class BridgeService : IAsyncDisposable
             RefreshLocalInput(); // les touches clavier à écouter / avaler dépendent du profil
             Log?.Invoke($"Profil actif : {(ReferenceEquals(target, _defaultProfile) ? "par défaut" : target.Name)}");
         }
+        ApplyEffectiveTrainerSettings();
+        ActiveProfileChanged?.Invoke();
+    }
+
+    // ---------- Réglages du trainer par appli ----------
+
+    /// <summary>Réglages du trainer du profil d'appli ACTIF (null : profil par défaut, ou profil sans réglages propres).</summary>
+    private TrainerOverrides? ActiveOverrides => ReferenceEquals(_mapping.Profile, _defaultProfile) ? null : _mapping.Profile.Trainer;
+
+    /// <summary>Nom du profil d'appli dont les réglages du trainer sont appliqués en ce moment ; null = réglages généraux.</summary>
+    public string? TrainerSettingsProfileName => ActiveOverrides is not null ? _mapping.Profile.Name : null;
+
+    /// <summary>
+    /// Applique les réglages effectifs : ceux du profil d'appli actif quand il les remplace, sinon les réglages généraux. Appelé
+    /// à chaque changement de profil actif (connexion ou départ d'une appli) et quand les réglages d'un profil changent.
+    /// </summary>
+    private void ApplyEffectiveTrainerSettings()
+    {
+        var o = ActiveOverrides;
+        ApplyGearCount(o?.GearCount ?? Config.GearCount);
+        var d = o is { ChainringTeeth: { } c, CogTeeth: { } k } ? new Drivetrain(c, k) : new Drivetrain(Config.ChainringTeeth, Config.CogTeeth);
+        if (d.IsValid && d != Drivetrain) ApplyDrivetrain(d);
+        bool appHandles = o?.AppHandlesShifting ?? Config.AppHandlesShifting;
+        if (appHandles != _appHandlesShifting) _ = ApplyAppHandlesShiftingSafeAsync(appHandles);
+    }
+
+    private async Task ApplyAppHandlesShiftingSafeAsync(bool value)
+    {
+        try { await ApplyAppHandlesShiftingAsync(value); }
+        catch (Exception ex) { Log?.Invoke($"Réglage « l'appli gère les vitesses » non appliqué : {ex.Message}"); }
+    }
+
+    /// <summary>Réglages du trainer d'un profil d'appli (copie ; null = aucun).</summary>
+    public TrainerOverrides? GetProfileTrainer(string key)
+    {
+        if (key.Length == 0) return null;
+        lock (Config.SyncRoot) return Config.AppProfiles.TryGetValue(key, out var p) ? p.Trainer?.Clone() : null;
+    }
+
+    /// <summary>Change les réglages du trainer d'un profil d'appli (null = aucun) : appliqués aussitôt si ce profil est actif.</summary>
+    public void SetProfileTrainer(string key, TrainerOverrides? overrides)
+    {
+        if (key.Length == 0) return;
+        lock (Config.SyncRoot)
+        {
+            if (!Config.AppProfiles.TryGetValue(key, out var p)) return;
+            p.Trainer = overrides?.Normalized();
+        }
+        ApplyEffectiveTrainerSettings();
         ActiveProfileChanged?.Invoke();
     }
 
@@ -270,14 +323,33 @@ public sealed class BridgeService : IAsyncDisposable
     /// Lance la recherche des manettes (demande de l'utilisateur ou démarrage). Elle s'arrête d'elle-même une fois toutes les
     /// manettes connues connectées (voir <see cref="EvaluateScan"/>) : un scan continu vide la batterie et pénalise les liaisons.
     /// </summary>
-    public void StartScan() { _scanner.Start(); DevicesChanged?.Invoke(); EvaluateScan(); }
+    public void StartScan() { _scanner.Start(); _hub.EnsureRunning(); DevicesChanged?.Invoke(); EvaluateScan(); }
+
+    /// <summary>Indique au scanner les appareils connus (Android écran éteint : seuls eux peuvent encore être trouvés).</summary>
+    private void PushKnownDevicesToScanner()
+    {
+        if (_hub.Scanner is not IKnownDevicesScanner scanner) return;
+        var addresses = new List<string>();
+        lock (Config.SyncRoot)
+        {
+            addresses.AddRange(Config.KnownDevices);
+            if (Config.TrainerBleAddress.Length > 0) addresses.Add(Config.TrainerBleAddress);
+            if (Config.HeartRateBleAddress.Length > 0) addresses.Add(Config.HeartRateBleAddress);
+        }
+        try { scanner.SetKnownDevices(addresses); } catch (Exception ex) { Log?.Invoke($"Scan : appareils connus non transmis ({ex.Message})"); }
+    }
     public void StopScan() { Interlocked.Increment(ref _scanEval); _scanner.Stop(); DevicesChanged?.Invoke(); }
 
     /// <summary>Change la reconnexion automatique à chaud : manettes déjà connectées incluses, et la recherche s'adapte aussitôt.</summary>
     public void SetAutoReconnect(bool value)
     {
         Config.AutoReconnect = value;
-        foreach (var c in _controllers.Values) c.AutoReconnect = value;
+        foreach (var c in _controllers.Values)
+        {
+            c.AutoReconnect = value;
+            // Boucle terminée pendant que la reconnexion automatique était coupée : elle ne repartait jamais.
+            if (value && !c.IsRunning) c.Start();
+        }
         if (value) EvaluateScan();
     }
 
@@ -325,7 +397,17 @@ public sealed class BridgeService : IAsyncDisposable
 
     public void Connect(DiscoveredController device)
     {
-        if (_controllers.ContainsKey(device.Address)) return;
+        if (_controllers.TryGetValue(device.Address, out var existing))
+        {
+            // Manette encore listée mais dont la boucle s'est arrêtée (coupure sans reconnexion automatique) : on la relance.
+            if (!existing.IsRunning)
+            {
+                _manuallyDisconnected.TryRemove(device.AddressText, out _);
+                existing.Start();
+                DevicesChanged?.Invoke();
+            }
+            return;
+        }
         var c = CreateController(device);
         if (c is null) { Log?.Invoke($"Modèle de manette non pris en charge : {device.Name}"); return; }
         c.ButtonEvents += ev => InjectEvents(ev, c); // la source sert à ne faire vibrer que la manette appuyée
@@ -352,7 +434,10 @@ public sealed class BridgeService : IAsyncDisposable
             string key = device.AddressText;
             _manuallyDisconnected.TryRemove(key, out _); // l'utilisateur la veut à nouveau
             lock (Config.SyncRoot) { if (!Config.KnownDevices.Contains(key)) Config.KnownDevices.Add(key); }
+            PushKnownDevicesToScanner();
             if (device.Kind != ControllerKind.Zwift) RegisterControllerKind(key, device.Kind);
+            else if (device is DiscoveredZwiftDevice { Type.Model: not ZwiftModel.Unknown and var model })
+                lock (Config.SyncRoot) { if (!Config.KnownZwiftModels.Contains(model)) Config.KnownZwiftModels.Add(model); }
             c.Start();
             DevicesChanged?.Invoke();
         }
@@ -479,6 +564,7 @@ public sealed class BridgeService : IAsyncDisposable
             Config.KnownControllerKinds.Remove(addressText);
             Config.DeviceNames.Remove(addressText);
         }
+        PushKnownDevicesToScanner();
     }
 
     /// <summary>Reconnecte au démarrage les manettes déjà connues, dès qu'elles réapparaissent dans le scan.</summary>
@@ -508,9 +594,17 @@ public sealed class BridgeService : IAsyncDisposable
     public async Task AddTransportAsync(IObcTransport t)
     {
         t.Log += m => Log?.Invoke($"[{t.Name}] {m}");
-        t.ClientsChanged += () => { ResetSupportedActionsIfNoApp(); TransportsChanged?.Invoke(); };
-        t.AppInfoReceived += OnAppInfo;
-        t.HapticReceived += OnAppHaptic;
+        // Gestionnaires protégés : ils s'exécutent dans la boucle de lecture du transport (TCP, DirCon) ou sur un fil du
+        // système (Bluetooth) ; une exception y coupait l'appli sans autre trace que « client déconnecté ».
+        t.ClientsChanged += () => Guarded(t, "clients", () =>
+        {
+            ResetSupportedActionsIfNoApp();
+            // Appli arrivée sans App Info (ou rapport changé pendant qu'aucune n'était là) : elle reçoit le rapport courant.
+            if (t.HasClient) ReportGear();
+            TransportsChanged?.Invoke();
+        });
+        t.AppInfoReceived += info => Guarded(t, "App Info", () => OnAppInfo(info));
+        t.HapticReceived += h => Guarded(t, "vibration", () => OnAppHaptic(h));
         if (t is DirConServer dc) dc.LogWire = _verboseFrames;
         lock (_transportsLock) _transports.Add(t);
         _pumps[t] = new TransportPump(t, m => Log?.Invoke(m));
@@ -525,6 +619,12 @@ public sealed class BridgeService : IAsyncDisposable
             await ClosePumpAsync(t);
         }
         TransportsChanged?.Invoke();
+    }
+
+    private void Guarded(IObcTransport t, string what, Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { Log?.Invoke($"[{t.Name}] traitement « {what} » en échec : {ex.Message}"); }
     }
 
     public async Task RemoveTransportAsync(IObcTransport t)
@@ -579,6 +679,8 @@ public sealed class BridgeService : IAsyncDisposable
     {
         if (TransportsSnapshot().Any(t => t.HasClient)) return;
         lock (_dispatchLock) _mapping.SupportedActions = null;
+        // Plus personne n'a reçu le rapport : la prochaine appli doit le recevoir même s'il n'a pas changé entre-temps.
+        lock (_gearLock) _reportedGearState = -1;
         SetConnectedApp(null); // plus d'appli : retour au profil par défaut
     }
 
@@ -679,11 +781,15 @@ public sealed class BridgeService : IAsyncDisposable
     public bool TrainerProxyActive => _proxy is not null;
     public int TrainerProxyPort => _proxy?.Port ?? 0;
     public bool TrainerProxyHasApp => _proxy?.HasClient == true;
+    /// <summary>Rapport de compatibilité du trainer relayé (null sans proxy).</summary>
+    public string? TrainerCompatibilityReport => _proxy?.CompatibilityReport;
     public double TrainerSpeedMs => _proxy?.LastSpeedMs ?? 0;
     public int? TrainerPowerW => _proxy?.LastPowerW;
     public double? TrainerCadenceRpm => _proxy?.LastCadenceRpm;
     /// <summary>Vitesse que voit l'appli (m/s) : mise à l'échelle par la vitesse virtuelle en mode FTMS, brute en mode natif.</summary>
-    public double TrainerDisplaySpeedMs => TrainerSpeedMs * (TrainerNativeActive ? 1.0 : _vsModel.Factor);
+    /// <remarks>Mise à l'échelle seulement quand le proxy applique les vitesses : en relais pur (« l'appli gère les vitesses »,
+    /// trainer non pilotable), l'appli voit la vitesse brute.</remarks>
+    public double TrainerDisplaySpeedMs => TrainerSpeedMs * (ProxyShifts && !TrainerNativeActive ? _vsModel.Factor : 1.0);
 
     /// <summary>Nature du dernier changement de vitesse (normal ou butée), lue par l'interface au moment de <see cref="GearChanged"/>.</summary>
     public GearChange LastGearChange { get; private set; }
@@ -698,6 +804,14 @@ public sealed class BridgeService : IAsyncDisposable
     public void SetGearCount(int count)
     {
         count = Math.Clamp(count, 8, 24);
+        // Réglage du profil actif s'il remplace le nombre de vitesses, sinon réglage général : ce qu'on voit est ce qui s'applique.
+        if (ActiveOverrides is { GearCount: not null } o) o.GearCount = count;
+        else Config.GearCount = count;
+        ApplyGearCount(count);
+    }
+
+    private void ApplyGearCount(int count)
+    {
         lock (_gearLock)
         {
             int old = Gear.GearCount;
@@ -705,7 +819,6 @@ public sealed class BridgeService : IAsyncDisposable
             int gear = old > 1 ? (int)Math.Round((Gear.Gear - 1) * (count - 1.0) / (old - 1)) + 1 : (count + 1) / 2;
             Gear.Reconfigure(count, gear);
             _vsModel.SetGearCount(count);
-            Config.GearCount = count;
             LastGearChange = GearChange.None; // pas de clignotement ni de vibration pour un réglage
         }
         Log?.Invoke($"Nombre de vitesses : {count} (vitesse {Gear.Gear}/{count}, rapport {GearRatio:0.00}).");
@@ -718,27 +831,44 @@ public sealed class BridgeService : IAsyncDisposable
     /// Sinon + et − partent à l'appli par OpenBikeControl, comme sans proxy.
     /// </summary>
     /// Un trainer que le proxy ne sait pas piloter (ni FTMS ni FE-C) ne peut rien appliquer : les vitesses vont alors à l'appli.
-    private bool ProxyShifts => _proxy is { Control: not TrainerControl.None } && !Config.AppHandlesShifting;
+    /// Pendant la republication du proxy (changement de capteur cardio), les vitesses restent à ShiftBridge : sinon elles
+    /// partaient à l'appli, qui les appliquait à sa propre simulation (rapports décalés).
+    private bool ProxyShifts => (_proxy is { Control: not TrainerControl.None } || _proxyRestarting) && !_appHandlesShifting;
+    private volatile bool _proxyRestarting;
 
     /// <summary>Protocole de pilotage du trainer relayé (null sans proxy) : <see cref="TrainerControl.None"/> = virtual shifting impossible.</summary>
     public TrainerControl? TrainerControlMode => _proxy?.Control;
 
-    public bool AppHandlesShifting => Config.AppHandlesShifting;
+    /// <summary>Qui gère les vitesses, tel qu'APPLIQUÉ en ce moment (profil d'appli actif compris).</summary>
+    public bool AppHandlesShifting => _appHandlesShifting;
+    private volatile bool _appHandlesShifting;
+
+    /// <summary>Valeur voulue : celle du profil d'appli actif s'il la remplace, sinon le réglage général.</summary>
+    public bool AppHandlesShiftingSetting => ActiveOverrides?.AppHandlesShifting ?? Config.AppHandlesShifting;
 
     /// <summary>
     /// Choisit qui gère les vitesses virtuelles : ShiftBridge (proxy trainer, défaut) ou l'appli d'entraînement. Appliqué à
     /// chaud : le proxy devient un relais pur (ou reprend le virtual shifting) sans couper la connexion de l'appli.
+    /// Écrit dans le profil d'appli actif s'il remplace ce réglage, sinon dans le réglage général.
     /// </summary>
-    public async Task SetAppHandlesShiftingAsync(bool value)
+    public Task SetAppHandlesShiftingAsync(bool value)
     {
-        if (Config.AppHandlesShifting == value) return;
+        if (ActiveOverrides is { AppHandlesShifting: not null } o) o.AppHandlesShifting = value;
+        else Config.AppHandlesShifting = value;
+        return ApplyAppHandlesShiftingAsync(value);
+    }
+
+    private async Task ApplyAppHandlesShiftingAsync(bool value)
+    {
+        if (_appHandlesShifting == value) return;
         // Sous le verrou du proxy : un proxy en cours de démarrage ou de redémarrage ne peut plus manquer le changement.
         await _proxyGate.WaitAsync();
         try
         {
+            if (_appHandlesShifting == value) return;
             lock (_dispatchLock)
             {
-                Config.AppHandlesShifting = value;
+                _appHandlesShifting = value;
                 _mapping.AlwaysAllowed = _proxy is not null && !value ? ProxyShiftActions : NoActions;
             }
             if (value) ReleaseReportedGear(); // l'appli a ses propres vitesses : ne plus lui imposer celle de ShiftBridge
@@ -788,10 +918,16 @@ public sealed class BridgeService : IAsyncDisposable
     public void SetDrivetrain(Drivetrain d)
     {
         if (!d.IsValid) return;
+        if (ActiveOverrides is { ChainringTeeth: not null } o) { o.ChainringTeeth = d.ChainringTeeth; o.CogTeeth = d.CogTeeth; }
+        else { Config.ChainringTeeth = d.ChainringTeeth; Config.CogTeeth = d.CogTeeth; }
+        ApplyDrivetrain(d);
+    }
+
+    private void ApplyDrivetrain(Drivetrain d)
+    {
+        if (!d.IsValid) return;
         Drivetrain = d;
         _vsModel.ReferenceRatio = d.Ratio;
-        Config.ChainringTeeth = d.ChainringTeeth;
-        Config.CogTeeth = d.CogTeeth;
         Log?.Invoke($"Braquet réel {d} : rapport réel {d.Ratio:0.00} → rapport {Gear.Gear} : ×{_vsModel.Factor:0.00}");
         if (_proxy is { } p) _ = p.ReapplyAsync(); // la résistance suit aussitôt
         TrainerChanged?.Invoke();
@@ -802,6 +938,10 @@ public sealed class BridgeService : IAsyncDisposable
     {
         if (_proxy is not { } p)
             return Task.FromResult(RatioMeasurement.Failure(Strings.Err_EnableVsFirst));
+        // En natif, le trainer applique le rapport lui-même et sa vitesse peut être la vitesse VIRTUELLE : la mesure rendrait le
+        // rapport virtuel au lieu du braquet réel.
+        if (p.NativeActive)
+            return Task.FromResult(RatioMeasurement.Failure(Strings.Err_MeasureNative));
         p.WheelCircumferenceM = Config.WheelCircumferenceM;
         return p.MeasureRealRatioAsync(TimeSpan.FromSeconds(15));
     }
@@ -827,6 +967,8 @@ public sealed class BridgeService : IAsyncDisposable
 
     public bool HeartRateConnected => _hrSource is not null;
     public string HeartRateName => _hrSource?.Name ?? "";
+    /// <summary>Adresse du capteur cardio connecté (null : aucun).</summary>
+    public BleDeviceId? HeartRateAddress => _hrSource is null ? null : _hrAddress;
     public LinkState? HeartRateState => _hrSource?.State;
     public int? HeartRateBpm => _hrSource?.LastBpm;
     public bool HeartRateScanning => _hrScanner.IsScanning;
@@ -907,6 +1049,7 @@ public sealed class BridgeService : IAsyncDisposable
     {
         if (_proxy is not { } old || _trainerLink is not { } link || _proxyEndpoint is not { } endpoint) return;
         Log?.Invoke("Cardio : redémarrage du proxy trainer pour republier le capteur (liaison au trainer conservée).");
+        _proxyRestarting = old.Control != TrainerControl.None;
         _proxy = null;
         try { await old.DisposeAsync(); } catch (Exception ex) { Log?.Invoke($"[Proxy trainer] Arrêt incomplet : {ex.Message}"); }
 
@@ -917,11 +1060,13 @@ public sealed class BridgeService : IAsyncDisposable
             proxy = CreateProxy(link, d.Policy, d.Txt, d.Label, d.Transport);
             await proxy.StartAsync();
             _proxy = proxy;
+            _proxyRestarting = false;
             ReportGear(force: true);
             Log?.Invoke($"Proxy trainer republié (port {proxy.Port}).");
         }
         catch (Exception ex)
         {
+            _proxyRestarting = false;
             if (proxy is not null) { try { await proxy.DisposeAsync(); } catch { } }
             Log?.Invoke($"[Proxy trainer] Redémarrage impossible : {ex.Message}. Réactivez le virtual shifting dans la page Trainer.");
             await StopTrainerProxyCoreAsync();
@@ -970,7 +1115,7 @@ public sealed class BridgeService : IAsyncDisposable
         var proxy = new DirConTrainerProxy(link, _vsModel, txt, policy: policy, trainerLabel: label, transportLabel: transport,
             mdns: _mdns?.CreateAdvertiser())
         {
-            Enabled = !Config.AppHandlesShifting, // l'appli gère les vitesses : relais pur
+            Enabled = !_appHandlesShifting, // l'appli gère les vitesses : relais pur
             NativeZwiftMode = Config.NativeZwiftMode,
             RiderWeightKg = Config.RiderWeightKg,
             BikeWeightKg = Config.BikeWeightKg,
@@ -1054,7 +1199,7 @@ public sealed class BridgeService : IAsyncDisposable
             _proxy = proxy;
             _proxyEndpoint = endpoint;
             // ShiftBridge applique lui-même les vitesses : l'appli ne doit pas pouvoir les filtrer (voir MappingEngine.AlwaysAllowed).
-            lock (_dispatchLock) _mapping.AlwaysAllowed = Config.AppHandlesShifting ? NoActions : ProxyShiftActions;
+            lock (_dispatchLock) _mapping.AlwaysAllowed = _appHandlesShifting ? NoActions : ProxyShiftActions;
             ReportGear(force: true);
             Log?.Invoke($"Proxy trainer actif ({transport}) : appairez votre appli au trainer « ShiftBridge Trainer » (port {proxy.Port}).");
         }
@@ -1127,21 +1272,40 @@ public sealed class BridgeService : IAsyncDisposable
     /// <paramref name="source"/> : la manette (ZwiftController) ou le fournisseur local à l'origine de l'appui, seul à vibrer ;
     /// null = pas de source précise, toutes les manettes vibrent.
     /// </summary>
+    /// <summary>
+    /// Mode test de la page Touches : les appuis sont traduits et signalés (<see cref="ActionsTriggered"/>) mais rien ne part vers
+    /// l'appli, la vitesse ne change pas, aucune répétition ni vibration. Les relâchements, eux, partent toujours : une touche
+    /// appuyée avant le mode test ne doit pas rester tenue côté appli.
+    /// </summary>
+    public bool TestMode { get => _testMode; set { _testMode = value; Log?.Invoke(value ? "Mode test des touches activé : rien n'est envoyé à l'appli." : "Mode test des touches désactivé."); } }
+    private volatile bool _testMode;
+
+    /// <summary>Touche appuyée et les actions que son assignation déclenche (vide : aucune) — testeur de la page Touches.</summary>
+    public event Action<ButtonKey, IReadOnlyList<ObcButtonId>>? ActionsTriggered;
+
     public void InjectEvents(IReadOnlyList<ButtonEvent> events, object? source = null)
     {
         List<(ObcButtonId Id, byte State)> changes, toSend;
         List<(ObcButtonId Id, int Param)> gearActions;
+        List<(ButtonKey Key, IReadOnlyList<ObcButtonId> Actions)>? triggered = null;
         long started = Environment.TickCount64, lockWait;
+        bool testMode = _testMode;
         lock (_dispatchLock)
         {
             lockWait = Environment.TickCount64 - started;
             changes = _mapping.Translate(events);
+            if (ActionsTriggered is not null)
+                foreach (var e in events)
+                    if (e.Pressed)
+                        (triggered ??= []).Add((e.Button, _mapping.Profile.Bindings.TryGetValue(e.Button, out var b)
+                            ? b.Actions.Where(a => a != ObcButtonId.None).Distinct().ToList() : []));
             // Avec le proxy trainer actif, c'est lui qui applique les vitesses au trainer : on ne les envoie PAS à l'appli,
             // sinon elles seraient comptées deux fois (virtual shifting du proxy + celui de l'appli).
             // Les actions internes (vitesse centrale, aller au rapport) ne sortent jamais de ShiftBridge.
             bool proxyShifts = ProxyShifts;
             toSend = changes.Where(c => !ObcButtonCatalog.IsInternal(c.Id)
-                                        && !(proxyShifts && c.Id is ObcButtonId.ShiftUp or ObcButtonId.ShiftDown)).ToList();
+                                        && !(proxyShifts && c.Id is ObcButtonId.ShiftUp or ObcButtonId.ShiftDown)
+                                        && !(testMode && c.State == 1)).ToList();
             // File unique, remplie sous le même verrou que la traduction : l'ordre appui/relâchement est strictement conservé
             // même quand deux sources (deux manettes, clavier…) injectent en même temps.
             if (toSend.Count > 0)
@@ -1151,13 +1315,21 @@ public sealed class BridgeService : IAsyncDisposable
             // un « appuyé » après le vrai relâchement (touche vue tenue par l'appli), ni démarrer pour une touche déjà relâchée.
             foreach (var e in events)
                 if (!e.Pressed) StopRepeater(e.Button); // touche relâchée (ou manette coupée)
-            if (changes.Count > 0) StartRepeaters(events, changes, source);
+            if (changes.Count > 0 && !testMode) StartRepeaters(events, changes, source);
 
             // Paramètres lus dans le profil qui vient de traduire l'appui (et non dans un profil activé entre-temps).
             gearActions = [];
-            foreach (var (id, state) in changes)
-                if (state == 1) gearActions.Add((id, GearParamFor(events, id)));
+            if (!testMode)
+                foreach (var (id, state) in changes)
+                    if (state == 1) gearActions.Add((id, GearParamFor(events, id)));
         }
+
+        if (triggered is not null)
+            foreach (var (key, actions) in triggered)
+            {
+                try { ActionsTriggered?.Invoke(key, actions); }
+                catch (Exception ex) { Log?.Invoke($"Testeur de touches : {ex.Message}"); }
+            }
 
         foreach (var e in events)
         {
@@ -1168,7 +1340,8 @@ public sealed class BridgeService : IAsyncDisposable
         // par la ligne « Vitesse : … (proxy trainer) » de l'appui, et leur relâchement (qui ne fait rien) n'est pas noté.
         foreach (var (id, state) in changes)
         {
-            if (ObcButtonCatalog.IsInternal(id)) Log?.Invoke($"→ ShiftBridge {id} {(state == 1 ? "appuyé" : "relâché")}");
+            if (testMode && state == 1) Log?.Invoke($"→ (mode test) {id} non envoyé");
+            else if (ObcButtonCatalog.IsInternal(id)) Log?.Invoke($"→ ShiftBridge {id} {(state == 1 ? "appuyé" : "relâché")}");
             else if (toSend.Contains((id, state))) Log?.Invoke($"→ OBC {id} {(state == 1 ? "appuyé" : "relâché")}");
         }
         if (changes.Count == 0)

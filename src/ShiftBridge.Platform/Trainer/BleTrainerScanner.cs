@@ -17,13 +17,19 @@ public sealed record DiscoveredBleTrainer(BleDeviceId Address, string Name, shor
         : Protocols == TrainerProtocols.None ? Strings.Proto_ToCheck
         : string.Join(" + ", new[]
         {
-            Protocols.HasFlag(TrainerProtocols.Ftms) ? "FTMS" : null,
+            Protocols.HasFlag(TrainerProtocols.Ftms) ? Strings.Proto_Ftms : null,
             Protocols.HasFlag(TrainerProtocols.FecOverBle) ? Strings.Proto_FecExperimental : null,
             Protocols == TrainerProtocols.CyclingPower ? Strings.Proto_PowerOnly : null,
         }.Where(s => s is not null));
 
-    /// <summary>Signal reçu, vide tant qu'aucune annonce n'a été vue (0 dBm n'est pas une mesure).</summary>
-    public string RssiText => Rssi == 0 ? "" : $"{Rssi} dBm";
+    /// <summary>Signal reçu, en clair (fort, moyen, faible) ; vide tant qu'aucune annonce n'a été vue (0 dBm n'est pas une mesure).</summary>
+    public string RssiText => Rssi switch
+    {
+        0 => "",
+        >= -65 => Strings.Signal_Strong,
+        >= -80 => Strings.Signal_Medium,
+        _ => Strings.Signal_Weak,
+    };
 
     public override string ToString() => Rssi == 0 ? $"{Name}  ·  {ProtocolText}" : $"{Name}  ·  {ProtocolText}  ·  {RssiText}";
 }
@@ -38,22 +44,27 @@ public sealed class BleTrainerScanner(BleAdvertisementHub hub) : IDisposable
     private sealed class Seen { public string Name = ""; public TrainerProtocols Protocols; public bool Excluded; public short Rssi; }
 
     private readonly Dictionary<BleDeviceId, Seen> _seen = [];
+    private readonly object _gate = new(); // Start/Stop depuis plusieurs fils : un seul abonnement au hub
     private IDisposable? _subscription;
 
-    public bool IsScanning => _subscription is not null;
+    public bool IsScanning => Volatile.Read(ref _subscription) is not null;
     public event Action<DiscoveredBleTrainer>? TrainerSeen;
 
     public void Start()
     {
-        if (_subscription is not null) return;
-        lock (_seen) _seen.Clear();
-        _subscription = hub.Subscribe(OnReceived);
+        lock (_gate)
+        {
+            if (_subscription is not null) return;
+            lock (_seen) _seen.Clear();
+            _subscription = hub.Subscribe(OnReceived);
+        }
     }
 
     public void Stop()
     {
-        _subscription?.Dispose();
-        _subscription = null;
+        IDisposable? s;
+        lock (_gate) { s = _subscription; _subscription = null; }
+        s?.Dispose();
     }
 
     private void OnReceived(BleAdvertisement adv)

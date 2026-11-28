@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:loc="clr-namespace:ShiftBridge.Core.Localization;assembly=ShiftBridge.Core"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:ShiftBridge.Presentation;assembly=ShiftBridge.Presentation"
+             xmlns:ctl="clr-namespace:ShiftBridge.Mobile"
              x:DataType="vm:MainViewModel">
     <ScrollView>
         <VerticalStackLayout Padding="16,16" Spacing="0">
@@ -25,12 +26,57 @@
                                 SemanticProperties.Description="{x:Static loc:Strings.Profile_Label}" />
                     </Grid>
                     <Label Text="{Binding ActiveProfileText}" Style="{StaticResource Caption}" />
+                    <Label Text="{Binding ProfileMismatchText}" Style="{StaticResource Caption}" TextColor="{StaticResource Warning}"
+                           IsVisible="{Binding HasProfileMismatch}" />
                     <Label Text="{Binding ConnectedAppText}" Style="{StaticResource Caption}" />
                     <Button Text="{Binding CreateAppProfileText}" Command="{Binding CreateAppProfileCommand}"
                             IsVisible="{Binding CanCreateAppProfile}" HorizontalOptions="Start" />
                     <Button Text="{x:Static loc:Strings.Profile_Delete}" Command="{Binding DeleteProfileCommand}"
                             Style="{StaticResource GhostButton}" IsVisible="{Binding CanDeleteProfile}" HorizontalOptions="Start" />
                     <Label Style="{StaticResource Caption}" Text="{x:Static loc:Strings.Profile_Help}" />
+
+                    <!-- Réglages du trainer propres à ce profil d'appli -->
+                    <VerticalStackLayout Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsEditingAppProfile}">
+                        <HorizontalStackLayout Spacing="10">
+                            <Switch IsToggled="{Binding ProfileTrainerEnabled}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Profile_TrainerOwn}" />
+                            <Label Text="{x:Static loc:Strings.Profile_TrainerOwn}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                            <ctl:InfoButton Heading="{x:Static loc:Strings.Profile_TrainerOwn}" Message="{x:Static loc:Strings.Profile_TrainerOwnTip}" />
+                        </HorizontalStackLayout>
+                        <VerticalStackLayout Spacing="6" IsVisible="{Binding ProfileTrainerEnabled}">
+                            <Label Text="{x:Static loc:Strings.Trainer_GearCount}" Style="{StaticResource Caption}" FontAttributes="Bold" />
+                            <Slider Minimum="8" Maximum="24" Value="{Binding ProfileGearCountValue}"
+                                    SemanticProperties.Description="{x:Static loc:Strings.Trainer_GearCount}" />
+                            <Label Text="{Binding ProfileGearCountText}" FontSize="14" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                <VerticalStackLayout>
+                                    <Label Text="{x:Static loc:Strings.Trainer_Chainring}" Style="{StaticResource Caption}" />
+                                    <Entry Text="{Binding ProfileChainringText}" Keyboard="Numeric" SemanticProperties.Description="{x:Static loc:Strings.Trainer_Chainring}" />
+                                </VerticalStackLayout>
+                                <VerticalStackLayout Grid.Column="1">
+                                    <Label Text="{x:Static loc:Strings.Trainer_Cog}" Style="{StaticResource Caption}" />
+                                    <Entry Text="{Binding ProfileCogText}" Keyboard="Numeric" SemanticProperties.Description="{x:Static loc:Strings.Trainer_Cog}" />
+                                </VerticalStackLayout>
+                            </Grid>
+                            <Label Text="{Binding ProfileDrivetrainError}" Style="{StaticResource Caption}" TextColor="{StaticResource Danger}"
+                                   IsVisible="{Binding ProfileDrivetrainError, Converter={StaticResource HasText}}" />
+                            <HorizontalStackLayout Spacing="10">
+                                <Switch IsToggled="{Binding ProfileAppHandlesShifting}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Trainer_AppShifts}" />
+                                <Label Text="{x:Static loc:Strings.Trainer_AppShifts}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                            </HorizontalStackLayout>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Testeur de touches : rien ne part vers l'appli, l'action déclenchée s'affiche sur la ligne -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="6">
+                    <HorizontalStackLayout Spacing="10">
+                        <Switch IsToggled="{Binding ButtonTestMode}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Buttons_TestMode}" />
+                        <Label Text="{x:Static loc:Strings.Buttons_TestMode}" VerticalOptions="Center" />
+                        <ctl:InfoButton Heading="{x:Static loc:Strings.Buttons_TestMode}" Message="{x:Static loc:Strings.Buttons_TestModeTip}" />
+                    </HorizontalStackLayout>
+                    <Label Text="{x:Static loc:Strings.Buttons_TestModeOn}" TextColor="{StaticResource Warning}" IsVisible="{Binding ButtonTestMode}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -56,7 +102,7 @@
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ButtonRowViewModel">
                                           <VerticalStackLayout>
-                                            <Grid ColumnDefinitions="Auto,*,170" ColumnSpacing="10" Margin="0,4">
+                                            <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="10" Margin="0,4">
                                                 <!-- Voyant d'appui en direct -->
                                                 <BoxView Grid.Column="0" WidthRequest="12" HeightRequest="12" CornerRadius="6" VerticalOptions="Center"
                                                          Color="{StaticResource Off}">
@@ -66,7 +112,11 @@
                                                         </DataTrigger>
                                                     </BoxView.Triggers>
                                                 </BoxView>
-                                                <Label Grid.Column="1" Text="{Binding Label}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                                    <Label Text="{Binding Label}" LineBreakMode="WordWrap" />
+                                                    <Label Text="{Binding TriggeredText}" TextColor="{StaticResource Accent}" FontAttributes="Bold" FontSize="13"
+                                                           IsVisible="{Binding HasTriggeredText}" />
+                                                </VerticalStackLayout>
                                                 <Picker Grid.Column="2" ItemsSource="{Binding Actions}" ItemDisplayBinding="{Binding Display, x:DataType=vm:ActionItem}"
                                                         SelectedItem="{Binding Selected}" FontSize="13"
                                                         SemanticProperties.Description="{Binding Label}" />

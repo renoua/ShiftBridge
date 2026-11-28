@@ -14,6 +14,13 @@
             <TextBlock Text="{x:Static loc:Strings.Nav_Diagnostic}" Style="{StaticResource PageTitle}" />
             <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,16"
                        Text="{x:Static loc:Strings.Diag_Intro}" />
+            <!-- Rapport complet à joindre à un signalement de problème -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Button Content="{x:Static loc:Strings.Report_Copy}" Command="{Binding CopyDiagnosticReportCommand}" Style="{StaticResource PrimaryButton}"
+                        ToolTip="{x:Static loc:Strings.Report_CopyTip}" Margin="0,0,8,0" />
+                <Button Content="{x:Static loc:Strings.Report_Save}" Command="{Binding SaveLogCommand}" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding ReportStatus}" Style="{StaticResource Caption}" Foreground="{StaticResource Success}" VerticalAlignment="Center" Margin="8,0,0,0" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                 <Button Content="{x:Static loc:Strings.Diag_Copy}" Command="{Binding CopyLogCommand}" Margin="0,0,8,0" />
                 <Button Content="{x:Static loc:Strings.Diag_Clear}" Command="{Binding ClearLogCommand}" Style="{StaticResource GhostButton}" Margin="0,0,20,0" />

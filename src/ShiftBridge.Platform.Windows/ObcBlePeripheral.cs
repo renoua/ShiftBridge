@@ -70,8 +70,9 @@ public sealed class ObcBlePeripheral : IObcTransport
         var buttonState = _buttonState; // capturé : StopAsync remet le champ à null pendant que l'événement peut encore arriver
         buttonState.SubscribedClientsChanged += (_, _) =>
         {
+            if (!ReferenceEquals(_buttonState, buttonState)) return; // ancien service, arrêté ou remplacé : plus rien à signaler
             try { Log?.Invoke($"OBC BLE : {buttonState.SubscribedClients.Count} abonné(s)"); } catch { /* service arrêté */ }
-            ClientsChanged?.Invoke();
+            try { ClientsChanged?.Invoke(); } catch (Exception ex) { Log?.Invoke($"OBC BLE : {ex.Message}"); }
         };
         haptic.WriteRequested += OnHapticWrite;
         appInfo.WriteRequested += OnAppInfoWrite;
@@ -87,16 +88,50 @@ public sealed class ObcBlePeripheral : IObcTransport
         }
 
         var adv = new GattServiceProviderAdvertisingParameters { IsDiscoverable = true, IsConnectable = true };
-        _obc.AdvertisementStatusChanged += (_, e) =>
+        _obc.AdvertisementStatusChanged += (sp, e) =>
         {
+            if (e.Status is GattServiceProviderAdvertisementStatus.Started) Interlocked.Exchange(ref _readvertiseAttempts, 0);
             if (e.Status is GattServiceProviderAdvertisementStatus.Aborted)
+            {
                 Log?.Invoke($"OBC BLE : annonce interrompue par Windows ({e.Error}).");
+                ScheduleReadvertise(sp, adv);
+            }
         };
         _obc.StartAdvertising(adv);
         _battery?.StartAdvertising(adv);
         // GattServiceProvider ne permet pas de choisir le nom annoncé : c'est le nom Bluetooth du PC, c'est-à-dire son nom d'hôte.
         AdvertisedName = LocalBluetoothName();
         Log?.Invoke($"OBC BLE : annonce du service d273f680 démarrée, sous le nom « {AdvertisedName ?? "?"} »");
+    }
+
+    private int _readvertiseAttempts;
+
+    /// <summary>
+    /// Annonce interrompue (sortie de veille, radio coupée puis rallumée, pile Bluetooth réinitialisée) : Windows ne la relance
+    /// jamais seul, et l'appli ne voyait plus ShiftBridge. On la relance avec une attente croissante (2 s → 30 s), tant que ce
+    /// service est celui en cours.
+    /// </summary>
+    private void ScheduleReadvertise(GattServiceProvider provider, GattServiceProviderAdvertisingParameters adv)
+    {
+        int attempt = Interlocked.Increment(ref _readvertiseAttempts);
+        if (attempt > 30) { Log?.Invoke("OBC BLE : annonce impossible à relancer, décochez puis recochez Bluetooth."); return; }
+        var delay = TimeSpan.FromSeconds(Math.Min(30, 2 * attempt));
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(delay);
+            if (!ReferenceEquals(_obc, provider)) return; // arrêté ou remplacé entre-temps
+            try
+            {
+                provider.StartAdvertising(adv);
+                _battery?.StartAdvertising(adv);
+                Log?.Invoke($"OBC BLE : annonce relancée (essai {attempt}).");
+            }
+            catch (Exception ex)
+            {
+                Log?.Invoke($"OBC BLE : relance de l'annonce impossible ({ex.Message}).");
+                ScheduleReadvertise(provider, adv);
+            }
+        });
     }
 
     private static async Task<GattLocalCharacteristic> CreateAsync(GattServiceProvider sp, Guid uuid, GattCharacteristicProperties props)

@@ -21,6 +21,8 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                 <Button Content="{x:Static loc:Strings.Devices_Scan}" Command="{Binding StartScanCommand}" Style="{StaticResource PrimaryButton}" />
             </StackPanel>
+            <TextBlock Text="{Binding DeviceMessage}" TextWrapping="Wrap" Margin="0,0,0,12"
+                       Visibility="{Binding DeviceMessage, Converter={StaticResource NullToCollapsed}}" />
 
             <!-- Aucune manette -->
             <Border Padding="28">
@@ -66,19 +68,22 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Content="{x:Static loc:Strings.Dev_Pair}" Margin="0,0,8,0" Padding="14,6" Style="{StaticResource PrimaryButton}"
-                                            Visibility="{Binding CanPair, Converter={StaticResource BoolToVis}}"
+                                            Visibility="{Binding CanPair, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding IsIdle}"
                                             Command="{Binding DataContext.PairDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}" />
-                                    <Button Content="{Binding ActionText}" Margin="0,0,8,0" Padding="14,6"
+                                    <Button Content="{Binding ActionText}" Margin="0,0,8,0" Padding="14,6" IsEnabled="{Binding IsIdle}"
                                             Command="{Binding DataContext.ToggleDeviceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             CommandParameter="{Binding}" />
-                                    <Button Content="&#xE712;" Style="{StaticResource IconButton}"
+                                    <Button Content="&#xE712;" Style="{StaticResource IconButton}" IsEnabled="{Binding IsIdle}"
                                             AutomationProperties.Name="{x:Static loc:Strings.Devices_MoreActions}"
                                             ToolTip="{x:Static loc:Strings.Devices_MoreActions}"
                                             Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             Click="MoreButton_Click">
                                         <Button.ContextMenu>
                                             <ContextMenu>
+                                                <!-- Détail technique (adresse, signal, micrologiciel) : aussi atteignable au clavier, pas seulement en infobulle -->
+                                                <MenuItem Header="{Binding Detail}" IsEnabled="False" />
+                                                <Separator />
                                                 <MenuItem Header="{x:Static loc:Strings.Dev_Rename}"
                                                           Command="{Binding PlacementTarget.Tag.RenameDeviceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                           CommandParameter="{Binding}" />

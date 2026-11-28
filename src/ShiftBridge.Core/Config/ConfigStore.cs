@@ -33,10 +33,15 @@ public sealed class AppConfig
     public int GearCount { get; set; } = 24;
     /// <summary>Langue de l'interface : null/"auto" = suit la langue du système, "fr" ou "en" = forcée (prise en compte au redémarrage).</summary>
     public string? Language { get; set; }
+    /// <summary>Unités affichées : "auto" (région du système), "metric" ou "imperial". Les valeurs restent stockées en métrique.</summary>
+    public string Units { get; set; } = Localization.UnitFormat.Auto;
     public List<string> KnownDevices { get; set; } = [];
 
     /// <summary>Modèle de chaque manette BLE non Zwift déjà connectée (adresse → modèle) : sert à afficher ses touches dans l'onglet Touches même hors ligne.</summary>
     public Dictionary<string, ControllerKind> KnownControllerKinds { get; set; } = [];
+
+    /// <summary>Modèles de manette Zwift déjà connectés : la page Touches ne propose que leurs touches (toutes tant que la liste est vide).</summary>
+    public List<Zwift.ZwiftModel> KnownZwiftModels { get; set; } = [];
 
     /// <summary>Nom personnalisé donné à une manette (adresse → nom), affiché à la place du nom Bluetooth.</summary>
     public Dictionary<string, string> DeviceNames { get; set; } = [];
@@ -63,6 +68,12 @@ public sealed class AppConfig
     /// <summary>Trainer relayé par le proxy de virtual shifting (adresse IP et port DirCon du KICKR).</summary>
     public string TrainerHost { get; set; } = "";
     public int TrainerPort { get; set; } = 36866;
+    /// <summary>
+    /// Nom et attributs mDNS du trainer Wi-Fi trouvé par la recherche : l'Accueil affiche son nom (et non son adresse IP) et le
+    /// démarrage automatique republie ses attributs, dont l'appli a besoin pour le reconnaître.
+    /// </summary>
+    public string TrainerWifiName { get; set; } = "";
+    public Dictionary<string, string> TrainerTxt { get; set; } = [];
 
     /// <summary>"wifi" (DirCon) ou "ble" (Bluetooth).</summary>
     public string TrainerTransport { get; set; } = "wifi";
@@ -144,6 +155,7 @@ public sealed class AppConfig
     {
         Profile ??= Profile.ZwiftLike();
         CleanBindings(Profile);
+        Profile.Trainer = null; // le profil par défaut, ce sont les réglages généraux eux-mêmes
         // Clés normalisées (fichier édité à la main), profils vides ou nuls écartés.
         var appProfiles = new Dictionary<string, Profile>();
         foreach (var (appId, profile) in AppProfiles ?? [])
@@ -151,19 +163,24 @@ public sealed class AppConfig
             string key = AppProfileKey.Normalize(appId);
             if (key.Length == 0 || profile is null) continue;
             CleanBindings(profile);
+            profile.Trainer = profile.Trainer?.Normalized();
             appProfiles[key] = profile;
         }
         AppProfiles = appProfiles;
-        KnownDevices ??= [];
+        // Entrées nulles ou vides (fichier édité à la main) : elles faisaient lever ContainsKey(null) dans l'événement d'état d'une
+        // manette, ce qui arrêtait sa boucle de reconnexion.
+        KnownDevices = (KnownDevices ?? []).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.Ordinal).ToList();
         // Modèle de manette inconnu (écrit par une version plus récente) : l'appareil sera reconnu de nouveau à la recherche.
         KnownControllerKinds = (KnownControllerKinds ?? []).Where(p => Enum.IsDefined(p.Value)).ToDictionary(p => p.Key, p => p.Value);
-        SramAxsKeys ??= [];
+        KnownZwiftModels = (KnownZwiftModels ?? []).Where(m => Enum.IsDefined(m) && m != Zwift.ZwiftModel.Unknown).Distinct().ToList();
+        SramAxsKeys = (SramAxsKeys ?? []).Where(p => !string.IsNullOrWhiteSpace(p.Value)).ToDictionary(p => p.Key, p => p.Value);
         DeviceNames = (DeviceNames ?? []).Where(p => !string.IsNullOrWhiteSpace(p.Value))
             .ToDictionary(p => p.Key, p => p.Value.Trim().Length > 40 ? p.Value.Trim()[..40] : p.Value.Trim());
         GearCount = Math.Clamp(GearCount, 8, 24); // plage proposée par l'interface ; la table (VirtualShiftingModel) en compte 24 au plus
         if (TrainerPort is < 1 or > 65535) TrainerPort = 36866;
         if (TrainerTransport is not ("wifi" or "ble")) TrainerTransport = "wifi";
-        TrainerHost ??= ""; TrainerBleAddress ??= ""; TrainerBleName ??= "";
+        TrainerHost ??= ""; TrainerBleAddress ??= ""; TrainerBleName ??= ""; TrainerWifiName ??= "";
+        TrainerTxt = (TrainerTxt ?? []).Where(p => p.Key is { Length: > 0 } && p.Value is not null).ToDictionary(p => p.Key, p => p.Value);
         HeartRateBleAddress ??= ""; HeartRateBleName ??= "";
         RiderWeightKg = double.IsFinite(RiderWeightKg) ? Math.Clamp(RiderWeightKg, 30, 200) : 75;
         BikeWeightKg = double.IsFinite(BikeWeightKg) ? Math.Clamp(BikeWeightKg, 3, 30) : 9;
@@ -172,6 +189,7 @@ public sealed class AppConfig
         OverlayOpacity = double.IsFinite(OverlayOpacity) ? Math.Clamp(OverlayOpacity, 0.2, 1.0) : 0.85;
         LastGear = Math.Clamp(LastGear, 0, GearCount);
         if (!Enum.IsDefined(RepeatSpeed)) RepeatSpeed = RepeatSpeeds.Default;
+        Units = Localization.UnitFormat.Normalize(Units);
     }
 
     /// <summary>

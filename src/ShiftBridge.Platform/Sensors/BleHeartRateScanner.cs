@@ -23,22 +23,27 @@ public sealed class BleHeartRateScanner(BleAdvertisementHub hub) : IDisposable
     private sealed class Seen { public string Name = ""; public bool IsHr; public short Rssi; }
 
     private readonly Dictionary<BleDeviceId, Seen> _seen = [];
+    private readonly object _gate = new(); // Start/Stop depuis plusieurs fils : un seul abonnement au hub
     private IDisposable? _subscription;
 
-    public bool IsScanning => _subscription is not null;
+    public bool IsScanning => Volatile.Read(ref _subscription) is not null;
     public event Action<DiscoveredHeartRateSensor>? SensorSeen;
 
     public void Start()
     {
-        if (_subscription is not null) return;
-        lock (_seen) _seen.Clear();
-        _subscription = hub.Subscribe(OnReceived);
+        lock (_gate)
+        {
+            if (_subscription is not null) return;
+            lock (_seen) _seen.Clear();
+            _subscription = hub.Subscribe(OnReceived);
+        }
     }
 
     public void Stop()
     {
-        _subscription?.Dispose();
-        _subscription = null;
+        IDisposable? s;
+        lock (_gate) { s = _subscription; _subscription = null; }
+        s?.Dispose();
     }
 
     private void OnReceived(BleAdvertisement adv)

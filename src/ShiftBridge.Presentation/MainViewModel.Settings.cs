@@ -35,7 +35,15 @@ public sealed partial class MainViewModel
     [ObservableProperty] private LanguageOption? _selectedLanguage;
 
     /// <summary>La langue choisie diffère de celle appliquée au démarrage : elle ne sera prise en compte qu'au redémarrage.</summary>
-    [ObservableProperty] private bool _languageRestartNeeded;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRestartForLanguage))]
+    private bool _languageRestartNeeded;
+
+    /// <summary>« Redémarrer maintenant » proposé à côté de la note (Windows) : l'utilisateur n'a plus à chercher comment quitter.</summary>
+    public bool CanRestartForLanguage => LanguageRestartNeeded && _host.CanRestart;
+
+    [RelayCommand]
+    private void RestartNow() => _host.Restart();
 
     partial void OnSelectedLanguageChanged(LanguageOption? value)
     {

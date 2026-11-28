@@ -104,6 +104,8 @@ public sealed class DirConServer : IObcTransport
         while (!ct.IsCancellationRequested && listener is not null)
         {
             if (await TcpAccept.NextAsync(listener, ct, m => Log?.Invoke(m)) is not { } tcp) break;
+            bool full; lock (_lock) full = _clients.Count >= TcpAccept.MaxClients;
+            if (full) { TcpAccept.Refuse(tcp, m => Log?.Invoke(m)); continue; }
             tcp.NoDelay = true;
             var client = new Client(tcp);
             lock (_lock) _clients.Add(client);
@@ -239,10 +241,15 @@ public sealed class DirConServer : IObcTransport
     internal static (string Mac, string Serial) NicIdentity(int variant = 0)
     {
         var nic = MdnsAdvertiser.PrimaryNic();
-        var b = (nic?.GetPhysicalAddress().GetAddressBytes() ?? [0x02, 0x00, 0x53, 0x42, 0x00, 0x01]).ToArray();
+        var mac = nic?.GetPhysicalAddress().GetAddressBytes();
+        // Android 10+ masque l'adresse MAC (vide ou 02:00:00:00:00:00) : tous les téléphones annonçaient alors la même identité.
+        // On utilise à la place un identifiant aléatoire, tiré une fois et mémorisé.
+        var b = mac is { Length: 6 } && !IsPlaceholderMac(mac) ? mac.ToArray() : LocalIdentity.Bytes();
         b[^1] ^= (byte)variant;
         return (string.Join("-", b.Select(x => x.ToString("X2"))), Convert.ToHexString(b));
     }
+
+    private static bool IsPlaceholderMac(byte[] mac) => mac.All(x => x == 0) || mac.SequenceEqual(new byte[] { 0x02, 0, 0, 0, 0, 0 });
 
     public async ValueTask DisposeAsync()
     {

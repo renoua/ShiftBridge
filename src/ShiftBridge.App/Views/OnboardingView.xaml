@@ -50,7 +50,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <Button Content="{x:Static loc:Strings.Ble_BtnSearch}" Command="{Binding StartScanCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                            <Button Content="{x:Static loc:Strings.Onb_SearchControllers}" Command="{Binding StartScanCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Visibility="{Binding HasLocalInput, Converter={StaticResource BoolToVis}}">
@@ -101,11 +101,16 @@
                     <TextBlock Text="{Binding OnboardingAppText}" TextWrapping="Wrap" FontSize="15" LineHeight="22" Margin="0,0,0,16" />
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <!-- Deux liaisons distinctes : la manette (OpenBikeControl) et le trainer (proxy) -->
                             <StackPanel Orientation="Horizontal">
-                                <controls:StatusBadge State="{Binding AppState}" Margin="0,0,10,0" />
-                                <TextBlock Text="{Binding AppSummary}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <controls:StatusBadge State="{Binding ControllerLinkState}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding ControllerLinkText}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </StackPanel>
-                            <TextBlock Text="{Binding AppDetail}" Style="{StaticResource Caption}" Margin="0,6,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <controls:StatusBadge State="{Binding TrainerLinkState}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding TrainerLinkText}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding AppDetail}" Style="{StaticResource Caption}" Margin="0,10,0,0" />
                             <TextBox Text="{Binding LocalAddressText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
                                      Foreground="{StaticResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0" Padding="0"
                                      Visibility="{Binding LocalAddressText, Converter={StaticResource NullToCollapsed}}" />

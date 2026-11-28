@@ -105,9 +105,10 @@ public sealed partial class MainViewModel
 
     private void ApplyWeightsNow()
     {
-        bool riderOk = TryParseKg(RiderWeightText, out var rider) && rider is >= 30 and <= 200;
-        bool bikeOk = TryParseKg(BikeWeightText, out var bike) && bike is >= 3 and <= 30;
-        WeightsError = riderOk && bikeOk ? "" : Strings.Trainer_WeightsRange;
+        // Saisie dans l'unité affichée (kg ou lb), bornes vérifiées en kilogrammes (marge d'arrondi pour les livres).
+        bool riderOk = TryParseKg(RiderWeightText, out var rider) && (rider = UnitFormat.DisplayToKg(rider, _units)) is >= 29.9 and <= 200.1;
+        bool bikeOk = TryParseKg(BikeWeightText, out var bike) && (bike = UnitFormat.DisplayToKg(bike, _units)) is >= 2.9 and <= 30.1;
+        WeightsError = riderOk && bikeOk ? "" : _units == UnitSystem.Metric ? Strings.Trainer_WeightsRange : Strings.Trainer_WeightsRangeLb;
         if (!riderOk || !bikeOk) return;
         _bridge.SetWeights(rider, bike);
         SaveConfig();
@@ -297,6 +298,9 @@ public sealed partial class MainViewModel
         RefreshSummaries();
     }
 
+    /// <summary>Section « Avancé » de la page Trainer ouverte (ouverte d'office quand la recherche Wi-Fi ne trouve rien).</summary>
+    [ObservableProperty] private bool _trainerAdvancedOpen;
+
     [RelayCommand]
     private async Task FindTrainersAsync()
     {
@@ -310,6 +314,7 @@ public sealed partial class MainViewModel
             // On exclut nos propres annonces (OBC et proxy).
             foreach (var t in list.Where(t => !t.Name.StartsWith("ShiftBridge", StringComparison.OrdinalIgnoreCase)))
                 FoundTrainers.Add(t);
+            if (FoundTrainers.Count == 0) TrainerAdvancedOpen = true; // le message renvoie à la saisie de l'adresse IP
             SetTrainerMessage(FoundTrainers.Count == 0
                 ? Strings.Wifi_NoneFound
                 : Loc.Plural(FoundTrainers.Count, Strings.Wifi_Found_One, Strings.Wifi_Found_Many));
@@ -345,6 +350,9 @@ public sealed partial class MainViewModel
             // On reprend les attributs mDNS du vrai trainer (liste de services…) pour que l'appli nous reconnaisse comme lui.
             var txt = SelectedTrainer is { } t && t.Host == TrainerHost.Trim() ? t.Txt : null;
             endpoint = new TrainerEndpoint.DirCon(TrainerHost.Trim(), port, txt);
+            // Identité mémorisée avec l'adresse : nom affiché sur l'Accueil et attributs republiés au prochain démarrage automatique.
+            _config.TrainerWifiName = SelectedTrainer is { } named && named.Host == TrainerHost.Trim() ? named.Name : "";
+            _config.TrainerTxt = txt is null ? [] : new Dictionary<string, string>(txt);
         }
 
         _trainerMessageSticky = false;
@@ -355,11 +363,16 @@ public sealed partial class MainViewModel
             await _bridge.StartTrainerProxyAsync(endpoint);
             SaveConfig();
         }
-        catch (Exception ex) { SetTrainerMessage(Loc.Fmt(Strings.Trainer_ConnectFailed, ex.Message)); }
+        catch (Exception ex) { SetTrainerMessage(Loc.Fmt(Strings.Trainer_ConnectFailed, FriendlyErrors.ForTrainer(ex))); }
         RefreshTrainer();
     }
 
-    public string ProxyButtonText => IsProxyBusy ? Strings.Proxy_Connecting : ProxyActive ? Strings.Proxy_Stop : Strings.Proxy_Enable;
+    /// <summary>Sans trainer choisi, le bouton principal dit ce qu'il fait vraiment : il mène à la page Trainer pour en choisir un.</summary>
+    public string ProxyButtonText => IsProxyBusy ? Strings.Proxy_Connecting : ProxyActive ? Strings.Proxy_Stop
+        : HasTrainerChoice ? Strings.Proxy_Enable : Strings.Proxy_ChooseTrainer;
+
+    /// <summary>Un trainer est choisi (Wi-Fi ou Bluetooth) : « Activer » peut démarrer le proxy.</summary>
+    private bool HasTrainerChoice => UseBluetooth ? SelectedBleTrainer is not null : !string.IsNullOrWhiteSpace(TrainerHost);
     partial void OnProxyActiveChanged(bool value)
     {
         OnPropertyChanged(nameof(ProxyButtonText));

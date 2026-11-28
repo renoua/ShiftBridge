@@ -108,7 +108,27 @@ internal sealed class RawHidJoysticks : IDisposable
         PublishDevices();
     }
 
-    public void Dispose() => Unregister();
+    public void Dispose()
+    {
+        Unregister();
+        if (_inputBuffer != 0) { Marshal.FreeHGlobal(_inputBuffer); _inputBuffer = 0; _inputBufferSize = 0; }
+    }
+
+    // Tampon de WM_INPUT réutilisé (fil de la fenêtre, un seul appelant) : un joystick peut envoyer 1000 rapports par seconde,
+    // soit autant d'allocations natives évitées.
+    private nint _inputBuffer;
+    private int _inputBufferSize;
+
+    private nint InputBuffer(int size)
+    {
+        if (size > _inputBufferSize)
+        {
+            if (_inputBuffer != 0) Marshal.FreeHGlobal(_inputBuffer);
+            _inputBuffer = Marshal.AllocHGlobal(size);
+            _inputBufferSize = size;
+        }
+        return _inputBuffer;
+    }
 
     // ---------- Découverte ----------
 
@@ -234,8 +254,7 @@ internal sealed class RawHidJoysticks : IDisposable
         uint headerSize = (uint)Marshal.SizeOf<Native.RAWINPUTHEADER>();
         uint size = 0;
         if (Native.GetRawInputData(lParam, Native.RID_INPUT, 0, ref size, headerSize) != 0 || size == 0) return;
-        nint buf = Marshal.AllocHGlobal((int)size);
-        try
+        nint buf = InputBuffer((int)size);
         {
             if (Native.GetRawInputData(lParam, Native.RID_INPUT, buf, ref size, headerSize) == uint.MaxValue) return;
             var header = Marshal.PtrToStructure<Native.RAWINPUTHEADER>(buf);
@@ -263,7 +282,6 @@ internal sealed class RawHidJoysticks : IDisposable
                 if (events.Count > 0) _enqueue(events);
             }
         }
-        finally { Marshal.FreeHGlobal(buf); }
     }
 
     private static IReadOnlySet<ButtonKey> Decode(Device d, byte[] report)

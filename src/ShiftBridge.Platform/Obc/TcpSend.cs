@@ -32,6 +32,21 @@ internal static class TcpSend
 /// </summary>
 internal static class TcpAccept
 {
+    /// <summary>
+    /// Clients simultanés au plus par serveur : une appli d'entraînement en ouvre un ou deux ; au-delà, c'est une machine du
+    /// réseau qui insiste (Wi-Fi public…) et chaque connexion coûte une boucle de lecture.
+    /// </summary>
+    public const int MaxClients = 4;
+
+    /// <summary>Ferme une connexion refusée parce que le serveur a déjà <see cref="MaxClients"/> clients.</summary>
+    public static void Refuse(TcpClient tcp, Action<string>? log)
+    {
+        string who = "?";
+        try { who = tcp.Client.RemoteEndPoint?.ToString() ?? "?"; } catch { }
+        log?.Invoke($"Connexion de {who} refusée : déjà {MaxClients} clients connectés.");
+        try { tcp.Dispose(); } catch { }
+    }
+
     /// <returns>Le client accepté, ou null quand l'écoute doit s'arrêter.</returns>
     public static async Task<TcpClient?> NextAsync(TcpListener listener, CancellationToken ct, Action<string>? log)
     {

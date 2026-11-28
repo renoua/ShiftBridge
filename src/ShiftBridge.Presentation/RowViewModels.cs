@@ -11,6 +11,12 @@ namespace ShiftBridge.Presentation;
 public sealed record ActionItem(ObcButtonId Id, string Category, string Label)
 {
     public string Display => Id == ObcButtonId.None ? Label : $"{Category} · {Label}";
+
+    /// <summary>
+    /// Texte lu par les lecteurs d'écran, la recherche au clavier des listes déroulantes et leur zone de sélection : sans lui,
+    /// on lisait « ActionItem { Id = ShiftUp, … } ».
+    /// </summary>
+    public override string ToString() => Display;
 }
 
 public sealed record ButtonGroupViewModel(string Name, IReadOnlyList<ButtonRowViewModel> Rows);
@@ -64,6 +70,22 @@ public sealed partial class ButtonRowViewModel : ObservableObject
 
     [ObservableProperty] private ActionItem? _selected;
     [ObservableProperty] private bool _isPressed;
+
+    /// <summary>Testeur de touches : l'action que le dernier appui a déclenchée (« → Vitesse supérieure »), affichée 2 s.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTriggeredText))]
+    private string _triggeredText = "";
+    public bool HasTriggeredText => TriggeredText.Length > 0;
+    private int _triggeredVersion;
+
+    /// <summary>Affiche <paramref name="text"/> près de la touche, puis l'efface au bout de 2 s (sauf nouvel appui entre-temps).</summary>
+    public async void ShowTriggered(string text)
+    {
+        int version = ++_triggeredVersion;
+        TriggeredText = text;
+        try { await Task.Delay(2000); } catch { return; }
+        if (version == _triggeredVersion) TriggeredText = "";
+    }
     /// <summary>Répète la vitesse tant que la touche est tenue (seulement pour « vitesse + » et « vitesse − »).</summary>
     [ObservableProperty] private bool _repeatOnHold;
 
@@ -169,7 +191,29 @@ public sealed partial class DeviceRowViewModel : ObservableObject
         Device = device;
         Controller = controller;
         CustomName = string.IsNullOrWhiteSpace(customName) ? null : customName.Trim();
+        // Valeurs FIGÉES à la création : la liste n'est mise à jour que si une nouvelle ligne diffère de l'affichée
+        // (ShowsSameAs). Lues en direct sur la manette, les deux lignes se ressemblaient toujours et l'état, la batterie ou le
+        // micrologiciel ne changeaient plus à l'écran.
+        _controllerState = controller?.State;
+        _running = controller?.IsRunning ?? false;
+        _battery = controller?.BatteryPercent;
+        _firmware = controller?.FirmwareVersion;
+        _problem = controller?.Problem;
+        _canPair = controller is SramAxsAdvancedController { CanPair: true };
+        _canVibrate = controller is { CanVibrate: true, State: ControllerState.Connected };
     }
+
+    private readonly ControllerState? _controllerState;
+    private readonly bool _running;
+
+    /// <summary>Une action est en cours sur CET appareil (connexion, oubli, appairage) : ses boutons sont désactivés, pas ceux des autres.</summary>
+    public bool IsBusy { get; init; }
+    public bool IsIdle => !IsBusy;
+    private readonly int? _battery;
+    private readonly string? _firmware;
+    private readonly string? _problem;
+    private readonly bool _canPair;
+    private readonly bool _canVibrate;
 
     public DiscoveredController Device { get; }
     public IController? Controller { get; }
@@ -187,19 +231,20 @@ public sealed partial class DeviceRowViewModel : ObservableObject
         get
         {
             string text = Loc.Fmt(Strings.Dev_DetailSignal, Device.AddressText, Device.Rssi);
-            if (Controller?.FirmwareVersion is { Length: > 0 } fw) text = Loc.Fmt(Strings.Dev_DetailFirmware, text, fw);
+            if (_firmware is { Length: > 0 } fw) text = Loc.Fmt(Strings.Dev_DetailFirmware, text, fw);
             return CustomName is null ? text : $"{ModelTitle} · {text}";
         }
     }
-    public int? BatteryPercent => Controller?.BatteryPercent;
+    public int? BatteryPercent => _battery;
     public bool HasBattery => BatteryPercent.HasValue;
 
     /// <summary>Vrai si les deux lignes affichent exactement la même chose (la liste n'a alors pas à remplacer la ligne).</summary>
     public bool ShowsSameAs(DeviceRowViewModel other) =>
         Device == other.Device && ReferenceEquals(Controller, other.Controller) && CustomName == other.CustomName
-        && State == other.State && BatteryPercent == other.BatteryPercent && Controller?.FirmwareVersion == other.Controller?.FirmwareVersion;
+        && _controllerState == other._controllerState && _running == other._running && _battery == other._battery
+        && _firmware == other._firmware && _problem == other._problem && _canPair == other._canPair && _canVibrate == other._canVibrate && IsBusy == other.IsBusy;
 
-    public UiState State => Controller?.State switch
+    public UiState State => _controllerState switch
     {
         null => UiState.Off,
         ControllerState.Connected => UiState.Ok,
@@ -208,13 +253,16 @@ public sealed partial class DeviceRowViewModel : ObservableObject
         ControllerState.Error => UiState.Error,
         _ => UiState.Warning,
     };
-    public bool IsConnected => Controller is not null;
+    /// <summary>Manette prise en charge (boucle de connexion active) : « Déconnecter » ; arrêtée, elle se relance par « Connecter ».</summary>
+    public bool IsConnected => _running;
     /// <summary>AXS en mode avancé, connecté mais sans clé valable : le bouton « Appairer » est proposé.</summary>
-    public bool CanPair => Controller is SramAxsAdvancedController { CanPair: true };
-    public bool CanVibrate => Controller is { CanVibrate: true, State: ControllerState.Connected };
+    public bool CanPair => _canPair;
+    public bool CanVibrate => _canVibrate;
     public string ActionText => IsConnected ? Strings.Dev_Disconnect : Strings.Dev_Connect;
 
-    public string StateText => Controller?.State switch
+    public string StateText => _problem is { Length: > 0 } problem ? $"{BaseStateText} · {problem}" : BaseStateText;
+
+    private string BaseStateText => _controllerState switch
     {
         null => Strings.Dev_NotConnected,
         ControllerState.Connecting => Strings.Dev_Connecting,
@@ -224,7 +272,7 @@ public sealed partial class DeviceRowViewModel : ObservableObject
         _ => Strings.Dev_Disconnected,
     };
 
-    public string BatteryText => Controller?.BatteryPercent is { } b ? Loc.Fmt(Strings.Dev_BatteryPct, b) : "";
+    public string BatteryText => _battery is { } b ? Loc.Fmt(Strings.Dev_BatteryPct, b) : "";
 
     private static string SideText(DiscoveredZwiftDevice z) => z.Type.Side switch { ZwiftSide.Left => " " + Strings.Dev_SideLeft, ZwiftSide.Right => " " + Strings.Dev_SideRight, _ => "" };
 

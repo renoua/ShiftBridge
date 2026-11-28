@@ -4,7 +4,7 @@
         xmlns:views="clr-namespace:ShiftBridge.App.Views"
         xmlns:ctl="clr-namespace:ShiftBridge.App.Controls"
         Title="ShiftBridge" Icon="/Assets/appicon.ico"
-        Width="1040" Height="740" MinWidth="880" MinHeight="600"
+        Width="1040" Height="740" MinWidth="880" MinHeight="520"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{StaticResource Text}">
     <Grid>

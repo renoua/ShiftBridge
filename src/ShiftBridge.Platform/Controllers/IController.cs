@@ -14,7 +14,14 @@ public interface IController : IAsyncDisposable
     string? FirmwareVersion { get; }
     bool CanVibrate { get; }
     bool AutoReconnect { get; set; }
+    /// <summary>
+    /// La boucle de connexion tourne. Faux une fois arrêtée (coupure sans reconnexion automatique, arrêt) : la manette reste
+    /// listée mais il faut la relancer avec <see cref="Start"/>.
+    /// </summary>
+    bool IsRunning { get; }
     bool VerboseFrames { get; set; }
+    /// <summary>Problème à signaler sur la ligne de l'appareil (code PIN refusé…) ; null si aucun. Changement signalé par <see cref="InfoChanged"/>.</summary>
+    string? Problem => null;
 
     event Action<ControllerState>? StateChanged;
     event Action<IReadOnlyList<ButtonEvent>>? ButtonEvents;

@@ -121,8 +121,8 @@ public sealed partial class MainViewModel
         if (_bridge.TrainerPowerW is { } watts) parts.Add($"{watts} W");
         if (_bridge.TrainerCadenceRpm is { } rpm) parts.Add(Loc.Fmt(Strings.Unit_Rpm, rpm));
         if (_bridge.HeartRateBpm is { } bpm) parts.Add(Loc.Fmt(Strings.Unit_Bpm, bpm));
-        double kmh = _bridge.TrainerDisplaySpeedMs * 3.6;
-        if (kmh >= 0.1) parts.Add($"{kmh:0.0} km/h");
+        double speed = _bridge.TrainerDisplaySpeedMs;
+        if (speed * 3.6 >= 0.1) parts.Add(UnitFormat.Speed(speed, _units));
         return string.Join("  ·  ", parts);
     }
 
@@ -140,7 +140,7 @@ public sealed partial class MainViewModel
     {
         string mode = !_bridge.TrainerProxyActive ? Strings.Overlay_ProxyStopped
             : _bridge.AppHandlesShifting ? Strings.Overlay_AppShifts
-            : _bridge.TrainerNativeActive ? Strings.Overlay_Native : "FTMS";
+            : _bridge.TrainerNativeActive ? Strings.Overlay_Native : Strings.Overlay_Ftms;
         OverlayGear = _bridge.Gear.Gear.ToString();
         int current = _bridge.Gear.Gear, count = _bridge.Gear.GearCount;
         // Appelé plusieurs fois par changement de vitesse : la barre n'est recréée (et redessinée) que si elle a changé.
@@ -150,7 +150,7 @@ public sealed partial class MainViewModel
             OverlaySegments = [.. Enumerable.Range(1, count).Select(i => new GearSegment(i, i == current, i < current))];
         }
         OverlayDetail = $"/ {_bridge.Gear.GearCount}  ·  {_bridge.GearRatio:0.00}  ·  {mode}";
-        GearRatioText = Loc.Fmt(Strings.Gear_Ratio, _bridge.GearRatio);
+        GearRatioText = DescribeRatio(_bridge.GearRatio);
         // Des phrases plutôt que « Natif / Compatible » : le premier mot ne dit rien à qui ne connaît pas les protocoles.
         ShiftModeText = !_bridge.TrainerProxyActive ? Strings.Mode_Stopped
             : _bridge.AppHandlesShifting ? Strings.Mode_AppShifts

@@ -67,11 +67,17 @@ public sealed class ZwiftController : IController
     public event Action<string>? Frame;
     public event Action<string>? Log;
 
+    public bool IsRunning => _runTask is { IsCompleted: false };
+
     public void Start()
     {
         if (_runTask is { IsCompleted: false }) return;
+        _cts?.Dispose(); // boucle précédente terminée : son jeton ne sert plus
         _cts = new CancellationTokenSource();
         _runTask = RunAsync(_cts.Token);
+        // Fin de la boucle (coupure sans reconnexion automatique) : la liste des appareils doit proposer « Connecter ».
+        _ = _runTask.ContinueWith(_ => { try { InfoChanged?.Invoke(); } catch { } }, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public async Task StopAsync()
@@ -154,8 +160,11 @@ public sealed class ZwiftController : IController
             // Click v2 / Ride v2 non déverrouillés : le service Zwift n'est pas exposé.
             Log?.Invoke($"{Info.Name} : service Zwift absent, manette verrouillée");
             SetState(ControllerState.Locked);
-            if (ReconnectOnLock) _ = Task.Delay(2000, ct).ContinueWith(_ => _disconnected.TrySetResult(), TaskScheduler.Default);
-            else _disconnected.TrySetResult();
+            // Capturé : si la liaison tombe avant les 2 s, une nouvelle connexion a déjà son propre _disconnected, que ce
+            // minuteur ne doit pas compléter (il coupait aussitôt la connexion suivante).
+            var disconnected = _disconnected;
+            if (ReconnectOnLock) _ = Task.Delay(2000, ct).ContinueWith(_ => disconnected.TrySetResult(), TaskScheduler.Default);
+            else disconnected.TrySetResult();
             return true;
         }
 
@@ -254,9 +263,24 @@ public sealed class ZwiftController : IController
             return;
         }
 
+        // Trame de boutons identique à la précédente (la Play en envoie ~30 par seconde au repos) : rien ne peut changer, on
+        // s'épargne l'analyse protobuf et ses allocations. Le journal détaillé, lui, veut voir chaque trame.
+        if (!VerboseFrames && _lastButtonFrame is { } previous && data.AsSpan().SequenceEqual(previous))
+        {
+            _buttonFrameCount++;
+            LogStatsIfDue();
+            return;
+        }
+
         var frame = ZwiftFrameParser.Parse(Info.Type, data);
         List<ButtonEvent>? events = null;
         if (frame?.Pressed is not null) lock (_trackerLock) events = _tracker.Update(frame.Pressed);
+        // Seule une trame de boutons pure sert de référence (une trame batterie doit toujours être lue).
+        if (frame?.Pressed is not null && frame.BatteryPercent is null)
+        {
+            if (_lastButtonFrame is null || !data.AsSpan().SequenceEqual(_lastButtonFrame)) _lastButtonFrame = (byte[])data.Clone();
+        }
+        else _lastButtonFrame = null;
 
         // Les trames de boutons arrivent à ~30 Hz même au repos : on ne journalise que les changements
         // (ou tout, si le journal détaillé est activé). Les trames inconnues sont toujours loguées ; le message vide (0x15,
@@ -269,21 +293,29 @@ public sealed class ZwiftController : IController
         if (VerboseFrames || firstButtonFrame || events is { Count: > 0 } || (!isButtonFrame && !routine))
             Frame?.Invoke($"{Info.Name} < {Hex()}");
 
-        // Preuve de vie : un résumé toutes les 15 s, déclenché par les trames elles-mêmes (pas de timer). Rien quand aucune trame
-        // de boutons n'est arrivée (manette au repos) : la ligne « 0 trame(s) » envahissait le journal sans rien apprendre.
-        long now = Environment.TickCount64;
-        if (now - _lastStatTick >= 15000)
-        {
-            long count = _buttonFrameCount - _countAtLastStat;
-            if (_lastStatTick != 0 && (count > 0 || VerboseFrames))
-                Log?.Invoke($"{Info.Name} : {count} trame(s) de boutons reçue(s) ces 15 s");
-            _lastStatTick = now;
-            _countAtLastStat = _buttonFrameCount;
-        }
+        LogStatsIfDue();
 
         if (frame is null) return;
         if (frame.BatteryPercent is { } pct) SetBattery(pct);
         if (events is { Count: > 0 }) ButtonEvents?.Invoke(events);
+    }
+
+    /// <summary>Dernière trame de boutons analysée : une trame identique ne peut rien changer (voir OnValueChanged).</summary>
+    private volatile byte[]? _lastButtonFrame;
+
+    /// <summary>
+    /// Preuve de vie : un résumé toutes les 15 s, déclenché par les trames elles-mêmes (pas de timer). Rien quand aucune trame
+    /// de boutons n'est arrivée (manette au repos) : la ligne « 0 trame(s) » envahissait le journal sans rien apprendre.
+    /// </summary>
+    private void LogStatsIfDue()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastStatTick < 15000) return;
+        long count = _buttonFrameCount - _countAtLastStat;
+        if (_lastStatTick != 0 && (count > 0 || VerboseFrames))
+            Log?.Invoke($"{Info.Name} : {count} trame(s) de boutons reçue(s) ces 15 s");
+        _lastStatTick = now;
+        _countAtLastStat = _buttonFrameCount;
     }
 
     private void OnDisconnected()
@@ -320,6 +352,7 @@ public sealed class ZwiftController : IController
 
     private void ReleaseAllButtons()
     {
+        _lastButtonFrame = null; // après une coupure, la première trame doit de nouveau être analysée (touche encore tenue)
         List<ButtonEvent> events;
         lock (_trackerLock) events = _tracker.Reset(); // le thread BLE peut mettre à jour le suivi en même temps
         if (events.Count > 0) ButtonEvents?.Invoke(events); // évite une touche « bloquée » après une coupure

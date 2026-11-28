@@ -7,7 +7,9 @@ internal sealed class MacReleaseChecker(Version currentVersion) : IAppUpdateChec
 {
     private const string Repository = "renoua/ShiftBridge";
     private const string ReleasesApi = $"https://api.github.com/repos/{Repository}/releases";
-    private const string AssetName = "ShiftBridge-macos-arm64.dmg";
+    /// <summary>DMG universel (Apple Silicon et Intel) depuis la 0.27 ; l'ancien nom reste publié pour les clients 0.26.</summary>
+    private const string AssetName = "ShiftBridge-macos.dmg";
+    private const string LegacyAssetName = "ShiftBridge-macos-arm64.dmg";
 
     public const string ReleasesPage = $"https://github.com/{Repository}/releases";
 
@@ -20,7 +22,8 @@ internal sealed class MacReleaseChecker(Version currentVersion) : IAppUpdateChec
         using var response = await Http.GetAsync($"{ReleasesApi}?per_page=100", ct);
         response.EnsureSuccessStatusCode();
         string json = await response.Content.ReadAsStringAsync(ct);
-        return ReleaseParser.ParseReleases(json, currentVersion, AssetName, includePrereleases: includePrereleases);
+        return ReleaseParser.ParseReleases(json, currentVersion, AssetName, includePrereleases: includePrereleases)
+               ?? ReleaseParser.ParseReleases(json, currentVersion, LegacyAssetName, includePrereleases: includePrereleases);
     }
 
     private static HttpClient CreateClient()

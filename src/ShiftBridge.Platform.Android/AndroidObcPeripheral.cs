@@ -372,36 +372,46 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
 
         public override void OnConnectionStateChange(BluetoothDevice? device, ProfileState status, ProfileState newState)
         {
-            if (device is not null) owner.OnConnectionChanged(device, newState);
+            if (device is not null) Guard(() => owner.OnConnectionChanged(device, newState));
         }
 
         public override void OnCharacteristicReadRequest(BluetoothDevice? device, int requestId, int offset, BluetoothGattCharacteristic? characteristic)
         {
-            if (device is not null && characteristic is not null) owner.OnRead(device, requestId, offset, characteristic);
+            if (device is not null && characteristic is not null) Guard(() => owner.OnRead(device, requestId, offset, characteristic));
         }
 
         public override void OnCharacteristicWriteRequest(BluetoothDevice? device, int requestId, BluetoothGattCharacteristic? characteristic,
             bool preparedWrite, bool responseNeeded, int offset, byte[]? value)
         {
             if (device is not null && characteristic is not null && value is not null)
-                owner.OnWrite(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value);
+                Guard(() => owner.OnWrite(device, requestId, characteristic, preparedWrite, responseNeeded, offset, value));
         }
 
         public override void OnExecuteWrite(BluetoothDevice? device, int requestId, bool execute)
         {
-            if (device is not null) owner.OnExecuteWrite(device, requestId, execute);
+            if (device is not null) Guard(() => owner.OnExecuteWrite(device, requestId, execute));
         }
 
         public override void OnDescriptorWriteRequest(BluetoothDevice? device, int requestId, BluetoothGattDescriptor? descriptor,
             bool preparedWrite, bool responseNeeded, int offset, byte[]? value)
         {
             if (device is not null && descriptor is not null && value is not null)
-                owner.OnDescriptorWrite(device, requestId, descriptor, responseNeeded, offset, value);
+                Guard(() => owner.OnDescriptorWrite(device, requestId, descriptor, responseNeeded, offset, value));
         }
 
         public override void OnDescriptorReadRequest(BluetoothDevice? device, int requestId, int offset, BluetoothGattDescriptor? descriptor)
         {
-            if (device is not null && descriptor is not null) owner.OnDescriptorRead(device, requestId, offset, descriptor);
+            if (device is not null && descriptor is not null) Guard(() => owner.OnDescriptorRead(device, requestId, offset, descriptor));
+        }
+
+        /// <summary>
+        /// Fil Binder : une exception (SendResponse sur une liaison morte ou une permission retirée, gestionnaire App Info…)
+        /// ferait planter tout le processus.
+        /// </summary>
+        private void Guard(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) { try { owner.Log?.Invoke($"OBC BLE : requête en échec ({ex.Message})"); } catch { } }
         }
 
         public override void OnNotificationSent(BluetoothDevice? device, GattStatus status) =>

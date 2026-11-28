@@ -29,34 +29,20 @@ internal sealed class WpfAppHost : IAppHost
     public bool PromptForBluetoothOnAutomatically => false;
     public bool SupportsTray => true;
 
-    public bool Confirm(string message) =>
-        MessageBox.Show(message, "ShiftBridge", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    public bool Confirm(string message) => ThemedDialog.Confirm(message, ShiftBridge.Core.Localization.Strings.State_Ok, destructive: false);
 
-    /// <summary>Petite fenêtre de saisie d'une ligne de texte ; null si annulée.</summary>
-    public Task<string?> PromptTextAsync(string message, string initial)
+    /// <summary>Confirmation au thème de l'application ; le bouton nomme l'action. Actions destructives : « Annuler » par défaut.</summary>
+    public Task<bool> ConfirmAsync(string message, string confirmLabel)
     {
-        var box = new System.Windows.Controls.TextBox { Text = initial, MaxLength = 40, Margin = new Thickness(0, 8, 0, 14) };
-        var ok = new System.Windows.Controls.Button { Content = ShiftBridge.Core.Localization.Strings.State_Ok, IsDefault = true, MinWidth = 80, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new System.Windows.Controls.Button { Content = ShiftBridge.Core.Localization.Strings.Buttons_Cancel, IsCancel = true, MinWidth = 80 };
-        var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(box);
-        panel.Children.Add(buttons);
-        var owner = Application.Current?.MainWindow;
-        var window = new Window
-        {
-            Title = "ShiftBridge", Content = panel, Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
-            Owner = owner is { IsVisible: true } ? owner : null,
-            WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-            ShowInTaskbar = false,
-        };
-        ok.Click += (_, _) => window.DialogResult = true;
-        window.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
-        return Task.FromResult(window.ShowDialog() == true ? box.Text : null);
+        var s = ShiftBridge.Core.Localization.Strings.ResourceManager;
+        var culture = ShiftBridge.Core.Localization.Strings.Culture;
+        bool destructive = confirmLabel == s.GetString("Confirm_Delete", culture) || confirmLabel == s.GetString("Confirm_Forget", culture)
+                           || confirmLabel == s.GetString("Buttons_Reset", culture) || confirmLabel == s.GetString("Backup_ImportConfirmButton", culture);
+        return Task.FromResult(ThemedDialog.Confirm(message, confirmLabel, destructive));
     }
+
+    /// <summary>Petite fenêtre de saisie d'une ligne de texte, au thème de l'application ; null si annulée.</summary>
+    public Task<string?> PromptTextAsync(string message, string initial) => Task.FromResult(ThemedDialog.Prompt(message, initial));
 
     public void CopyText(string text)
     {
@@ -70,10 +56,16 @@ internal sealed class WpfAppHost : IAppHost
     }
 
     private const string JsonFilter = "JSON (*.json)|*.json|*.*|*.*";
+    private const string TextFilter = "Texte (*.txt)|*.txt|*.*|*.*";
 
+    /// <summary>Type proposé d'après l'extension du nom suggéré : réglages (.json) ou journal (.txt).</summary>
     public Task<bool> SaveTextFileAsync(string suggestedName, string content)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = suggestedName, DefaultExt = ".json", Filter = JsonFilter, AddExtension = true };
+        bool text = suggestedName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = suggestedName, DefaultExt = text ? ".txt" : ".json", Filter = text ? TextFilter : JsonFilter, AddExtension = true,
+        };
         if (dialog.ShowDialog(Application.Current?.MainWindow) != true) return Task.FromResult(false);
         System.IO.File.WriteAllText(dialog.FileName, content, new System.Text.UTF8Encoding(false));
         return Task.FromResult(true);
@@ -89,6 +81,8 @@ internal sealed class WpfAppHost : IAppHost
     /// Lance une nouvelle instance (qui attend que celle-ci libère l'instance unique) puis ferme proprement celle-ci : les
     /// manettes et le trainer sont libérés avant que la nouvelle ne les reprenne.
     /// </summary>
+    public bool CanRestart => Environment.ProcessPath is not null;
+
     public bool Restart()
     {
         if (Environment.ProcessPath is not { } exe) return false;

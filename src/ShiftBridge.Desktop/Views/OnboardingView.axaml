@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:ShiftBridge.Core.Localization"
              xmlns:vm="using:ShiftBridge.Presentation"
+             xmlns:app="using:ShiftBridge.Desktop"
              x:Class="ShiftBridge.Desktop.Views.OnboardingView" x:DataType="vm:MainViewModel">
   <!-- Assistant de démarrage : à la place des onglets au premier lancement ; chaque étape réutilise les commandes des pages. -->
   <Grid RowDefinitions="Auto,*,Auto" MaxWidth="760" Margin="0,8,0,20">
@@ -26,21 +27,21 @@
           <Border Classes="card">
             <StackPanel Spacing="8">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Ellipse Classes="badge" Fill="{Binding ControllersState, Converter={StaticResource StateBrush}}" />
+                <app:StatusBadge State="{Binding ControllersState}" />
                 <TextBlock Classes="section" Text="{Binding ControllersSummary}" />
               </StackPanel>
               <ItemsControl ItemsSource="{Binding Devices}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:DeviceRowViewModel">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,3">
-                      <Ellipse Classes="badge" Fill="{Binding State, Converter={StaticResource StateBrush}}" />
+                      <app:StatusBadge State="{Binding State}" />
                       <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" />
                       <TextBlock Grid.Column="2" Classes="detail" Text="{Binding StateText}" VerticalAlignment="Center" />
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Button Content="{x:Static loc:Strings.Ble_BtnSearch}" Command="{Binding StartScanCommand}" />
+              <Button Content="{x:Static loc:Strings.Onb_SearchControllers}" Command="{Binding StartScanCommand}" />
             </StackPanel>
           </Border>
         </StackPanel>
@@ -76,9 +77,14 @@
           <TextBlock FontSize="15" Text="{Binding OnboardingAppText}" />
           <Border Classes="card">
             <StackPanel Spacing="6">
+              <!-- Deux liaisons distinctes : la manette (OpenBikeControl) et le trainer (proxy) -->
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Ellipse Classes="badge" Fill="{Binding AppState, Converter={StaticResource StateBrush}}" />
-                <TextBlock Classes="section" Text="{Binding AppSummary}" />
+                <app:StatusBadge State="{Binding ControllerLinkState}" />
+                <TextBlock Classes="section" Text="{Binding ControllerLinkText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <app:StatusBadge State="{Binding TrainerLinkState}" />
+                <TextBlock Classes="section" Text="{Binding TrainerLinkText}" TextWrapping="Wrap" />
               </StackPanel>
               <TextBlock Classes="detail" Text="{Binding AppDetail}" />
               <SelectableTextBlock Foreground="#A7B6BD" Text="{Binding LocalAddressText}" TextWrapping="Wrap"
@@ -93,17 +99,17 @@
           <Border Classes="card">
             <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Ellipse Classes="badge" Fill="{Binding ControllersState, Converter={StaticResource StateBrush}}" />
+                <app:StatusBadge State="{Binding ControllersState}" />
                 <TextBlock Classes="label" Text="{x:Static loc:Strings.Home_SecControllers}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding ControllersSummary}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Ellipse Classes="badge" Fill="{Binding TrainerState, Converter={StaticResource StateBrush}}" />
+                <app:StatusBadge State="{Binding TrainerState}" />
                 <TextBlock Classes="label" Text="{x:Static loc:Strings.Home_SecTrainer}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding TrainerSummary}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Ellipse Classes="badge" Fill="{Binding AppState, Converter={StaticResource StateBrush}}" />
+                <app:StatusBadge State="{Binding AppState}" />
                 <TextBlock Classes="label" Text="{x:Static loc:Strings.Home_SecApp}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding AppSummary}" VerticalAlignment="Center" />
               </StackPanel>

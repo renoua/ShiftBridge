@@ -32,6 +32,21 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- Réglages venant du profil de l'appli connectée -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding TrainerSettingsNotice, Converter={StaticResource HasText}}">
+                <Label Text="{Binding TrainerSettingsNotice}" />
+            </Border>
+
+            <!-- À vérifier : le proxy tourne depuis une minute sans appli reliée -->
+            <Border Style="{StaticResource Card}" Stroke="{StaticResource Warning}" IsVisible="{Binding ShowTrainerChecklist}">
+                <VerticalStackLayout Spacing="6">
+                    <Label Text="{x:Static loc:Strings.Checklist_Title}" Style="{StaticResource SectionTitle}" Margin="0" />
+                    <Label Text="{x:Static loc:Strings.Checklist_1}" />
+                    <Label Text="{x:Static loc:Strings.Checklist_2}" />
+                    <Label Text="{x:Static loc:Strings.Checklist_3}" />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- Connexion au trainer -->
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="10">
@@ -125,7 +140,7 @@
             </Border>
 
             <!-- Avancé : réglages rarement utiles (le cardio est dans Appareils, la notification dans Réglages) -->
-            <ctl:CollapsibleSection Title="{x:Static loc:Strings.Common_AdvancedShort}">
+            <ctl:CollapsibleSection Title="{x:Static loc:Strings.Common_AdvancedShort}" IsExpanded="{Binding TrainerAdvancedOpen}">
                 <VerticalStackLayout>
                     <!-- Adresse manuelle du trainer Wi-Fi -->
                     <Border Style="{StaticResource Card}" IsVisible="{Binding UseWifi}">
@@ -143,10 +158,13 @@
                     <!-- Mesure du braquet réel -->
                     <Border Style="{StaticResource Card}">
                         <VerticalStackLayout Spacing="8">
-                            <HorizontalStackLayout Spacing="8">
-                                <Button Text="{x:Static loc:Strings.Trainer_Measure}" Command="{Binding MeasureDrivetrainCommand}" />
-                                <Button Text="{x:Static loc:Strings.Trainer_UseMeasure}" Command="{Binding UseMeasuredRatioCommand}" />
-                            </HorizontalStackLayout>
+                            <!-- Retour à la ligne sur un écran étroit -->
+                            <FlexLayout Wrap="Wrap" AlignItems="Center">
+                                <Button Text="{x:Static loc:Strings.Trainer_Measure}" Command="{Binding MeasureDrivetrainCommand}" Margin="0,0,8,6" />
+                                <Button Text="{x:Static loc:Strings.Trainer_UseMeasure}" Command="{Binding UseMeasuredRatioCommand}" Margin="0,0,0,6" />
+                            </FlexLayout>
+                            <ActivityIndicator IsRunning="{Binding IsMeasuring}" IsVisible="{Binding IsMeasuring}" Color="{StaticResource Accent}"
+                                               HeightRequest="24" HorizontalOptions="Start" />
                             <Label Text="{Binding MeasureResult}" Style="{StaticResource Caption}" />
                         </VerticalStackLayout>
                     </Border>
@@ -168,12 +186,12 @@
 
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                                 <VerticalStackLayout>
-                                    <Label Text="{x:Static loc:Strings.Trainer_RiderWeight}" Style="{StaticResource Caption}" />
-                                    <Entry Text="{Binding RiderWeightText}" Keyboard="Numeric" SemanticProperties.Description="{x:Static loc:Strings.Trainer_RiderWeight}" />
+                                    <Label Text="{Binding RiderWeightLabel}" Style="{StaticResource Caption}" />
+                                    <Entry Text="{Binding RiderWeightText}" Keyboard="Numeric" SemanticProperties.Description="{Binding RiderWeightLabel}" />
                                 </VerticalStackLayout>
                                 <VerticalStackLayout Grid.Column="1">
-                                    <Label Text="{x:Static loc:Strings.Trainer_BikeWeight}" Style="{StaticResource Caption}" />
-                                    <Entry Text="{Binding BikeWeightText}" Keyboard="Numeric" SemanticProperties.Description="{x:Static loc:Strings.Trainer_BikeWeight}" />
+                                    <Label Text="{Binding BikeWeightLabel}" Style="{StaticResource Caption}" />
+                                    <Entry Text="{Binding BikeWeightText}" Keyboard="Numeric" SemanticProperties.Description="{Binding BikeWeightLabel}" />
                                 </VerticalStackLayout>
                             </Grid>
                             <Label Text="{Binding WeightsError}" Style="{StaticResource Caption}" TextColor="{StaticResource Danger}"

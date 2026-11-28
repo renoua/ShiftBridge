@@ -1,6 +1,7 @@
 # Build macOS uniquement : Windows et Android restent compilés en local (voir README).
-# Une release publiée (gh release create vX.Y.Z …) déclenche la compilation du DMG, qui est ajouté à cette même release
-# sous le nom attendu par la recherche de mises à jour Mac : ShiftBridge-macos-arm64.dmg.
+# Une release publiée (gh release create vX.Y.Z …) déclenche la compilation du DMG universel (Apple Silicon et Intel), ajouté
+# à cette même release sous le nom attendu par la recherche de mises à jour Mac : ShiftBridge-macos.dmg. Une copie est aussi
+# publiée sous l'ancien nom ShiftBridge-macos-arm64.dmg, que cherchent les versions 0.26 et antérieures.
 # Sans compte Apple Developer, le DMG n'est signé qu'ad hoc (pas notarisé) : au premier lancement, clic droit → Ouvrir.
 name: macos
 
@@ -73,22 +74,31 @@ jobs:
 
       - name: DMG
         run: |
-          app="src/ShiftBridge.MacOS/bin/Release/net10.0-macos/osx-arm64/ShiftBridge.app"
+          # Build universel (RuntimeIdentifiers osx-arm64;osx-x64) : le .app est directement sous net10.0-macos ; on le
+          # cherche plutôt que d'en supposer le chemin, et on vérifie qu'il contient bien les deux architectures.
+          app="$(find src/ShiftBridge.MacOS/bin/Release/net10.0-macos -maxdepth 2 -name ShiftBridge.app -type d | head -1)"
+          [ -n "$app" ] || { echo "::error::ShiftBridge.app introuvable"; find src/ShiftBridge.MacOS/bin/Release -maxdepth 3 -name '*.app'; exit 1; }
+          echo "App : $app"
+          lipo -info "$app/Contents/MacOS/ShiftBridge"
+          lipo -info "$app/Contents/MacOS/ShiftBridge" | grep -q x86_64 || { echo "::error::Le .app n'est pas universel (x86_64 absent)"; exit 1; }
+          lipo -info "$app/Contents/MacOS/ShiftBridge" | grep -q arm64 || { echo "::error::Le .app n'est pas universel (arm64 absent)"; exit 1; }
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           mkdir -p dmg-root out
           cp -R "$app" dmg-root/
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname ShiftBridge -srcfolder dmg-root -ov -format UDZO out/ShiftBridge-macos-arm64.dmg
-          hdiutil verify out/ShiftBridge-macos-arm64.dmg
+          hdiutil create -volname ShiftBridge -srcfolder dmg-root -ov -format UDZO out/ShiftBridge-macos.dmg
+          hdiutil verify out/ShiftBridge-macos.dmg
+          # Ancien nom, pour la recherche de mises à jour des versions 0.26 et antérieures
+          cp out/ShiftBridge-macos.dmg out/ShiftBridge-macos-arm64.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ShiftBridge-macos-arm64
-          path: out/ShiftBridge-macos-arm64.dmg
+          name: ShiftBridge-macos
+          path: out/ShiftBridge-macos.dmg
 
       - name: Ajout à la release
         if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" out/ShiftBridge-macos-arm64.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" out/ShiftBridge-macos.dmg out/ShiftBridge-macos-arm64.dmg --clobber --repo "$GITHUB_REPOSITORY"

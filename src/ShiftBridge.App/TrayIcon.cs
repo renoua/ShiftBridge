@@ -15,6 +15,8 @@ internal sealed class TrayIcon : IDisposable
     private readonly System.Windows.Forms.ContextMenuStrip _menu = new();
     private readonly MainViewModel _vm;
     private readonly System.Windows.Forms.ToolStripMenuItem _proxy, _overlay, _lock;
+    /// <summary>Icône extraite de l'exe (handle GDI) : libérée avec la NotifyIcon, sans quoi chaque recréation la perdait.</summary>
+    private readonly System.Drawing.Icon? _ownedIcon;
 
     public event Action? OpenRequested;
     public event Action? QuitRequested;
@@ -40,9 +42,10 @@ internal sealed class TrayIcon : IDisposable
         _menu.Items.Add(Strings.Tray_Quit, null, (_, _) => QuitRequested?.Invoke());
         _menu.Opening += (_, _) => RefreshMenu();
 
+        _ownedIcon = LoadIcon();
         _icon = new System.Windows.Forms.NotifyIcon
         {
-            Icon = LoadIcon(),
+            Icon = _ownedIcon ?? System.Drawing.SystemIcons.Application,
             ContextMenuStrip = _menu,
             Visible = true,
         };
@@ -60,14 +63,14 @@ internal sealed class TrayIcon : IDisposable
         _lock.Enabled = _vm.ShowOverlay;
     }
 
-    private static System.Drawing.Icon LoadIcon()
+    private static System.Drawing.Icon? LoadIcon()
     {
         try
         {
             if (Environment.ProcessPath is { } exe && System.Drawing.Icon.ExtractAssociatedIcon(exe) is { } icon) return icon;
         }
         catch { /* repli sur l'icône générique */ }
-        return System.Drawing.SystemIcons.Application;
+        return null;
     }
 
     /// <summary>L'info-bulle d'une NotifyIcon est limitée à 63 caractères.</summary>
@@ -78,6 +81,7 @@ internal sealed class TrayIcon : IDisposable
         _icon.Visible = false;
         _icon.Dispose();
         _menu.Dispose();
+        _ownedIcon?.Dispose();
     }
 }
 

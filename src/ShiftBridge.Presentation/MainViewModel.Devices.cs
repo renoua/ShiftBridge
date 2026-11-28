@@ -60,6 +60,7 @@ public sealed partial class MainViewModel
         StartScan();
         retry?.Invoke();
         if (!HeartRateConnected && !IsHeartRateBusy) _ = AutoConnectHeartRateAsync();
+        _ = RestartBleTransportAsync(); // l'annonce vers l'appli ne survit pas à une coupure du Bluetooth
     });
 
     /// <summary>Vrai si l'appareil est sur un réseau local. Sinon explique et ouvre le panneau Wi-Fi.</summary>
@@ -87,16 +88,27 @@ public sealed partial class MainViewModel
 
     public ObservableCollection<DiscoveredHeartRateSensor> FoundHeartRateSensors { get; } = [];
     private DiscoveredHeartRateSensor? _savedHeartRate;
-    [ObservableProperty] private DiscoveredHeartRateSensor? _selectedHeartRateSensor;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectHeartRateCommand))]
+    private DiscoveredHeartRateSensor? _selectedHeartRateSensor;
     [ObservableProperty] private bool _isScanningHeartRate;
-    [ObservableProperty] private bool _heartRateConnected;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectHeartRateCommand))]
+    private bool _heartRateConnected;
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectHeartRateCommand))]
     [NotifyCanExecuteChangedFor(nameof(DisconnectHeartRateCommand))]
     private bool _isHeartRateBusy;
 
-    /// <summary>Connecter / Déconnecter grisés pendant une connexion ou une déconnexion en cours.</summary>
+    /// <summary>Déconnecter grisé pendant une connexion ou une déconnexion en cours.</summary>
     private bool CanUseHeartRate() => !IsHeartRateBusy;
+
+    /// <summary>
+    /// « Connecter » : un capteur doit être choisi, et ce ne doit pas être celui déjà connecté (choisir un autre capteur reste
+    /// possible : il remplace le premier). Avant, le bouton restait actif sans capteur choisi et à côté de « Déconnecter ».
+    /// </summary>
+    private bool CanConnectHeartRate() => !IsHeartRateBusy && SelectedHeartRateSensor is { } s
+                                         && !(HeartRateConnected && _bridge.HeartRateAddress == s.Address);
     [ObservableProperty] private string _heartRateStatus = "";
     private CancellationTokenSource? _hrLoopCts;
     private bool _hrFailed; // un message d'échec reste affiché jusqu'à la prochaine action de l'utilisateur
@@ -137,7 +149,7 @@ public sealed partial class MainViewModel
             HeartRateStatus = seen.Count == 0 ? Strings.Hr_Searching : Loc.Plural(seen.Count, Strings.Hr_Found_One, Strings.Hr_Found_Many);
     }
 
-    [RelayCommand(CanExecute = nameof(CanUseHeartRate))]
+    [RelayCommand(CanExecute = nameof(CanConnectHeartRate))]
     private async Task ConnectHeartRateAsync()
     {
         if (IsHeartRateBusy) return;
@@ -148,7 +160,7 @@ public sealed partial class MainViewModel
         _hrFailed = false;
         HeartRateStatus = Strings.Hr_Connecting;
         try { await _bridge.ConnectHeartRateAsync(sensor.Address, sensor.Name); SaveConfig(); }
-        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, ex.Message); }
+        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, FriendlyErrors.ForHeartRate(ex)); }
         finally { IsHeartRateBusy = false; }
         RefreshHeartRate();
     }
@@ -160,7 +172,7 @@ public sealed partial class MainViewModel
         IsHeartRateBusy = true;
         _hrFailed = false;
         try { await _bridge.DisconnectHeartRateAsync(); SaveConfig(); }
-        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, ex.Message); }
+        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, FriendlyErrors.ForHeartRate(ex)); }
         finally { IsHeartRateBusy = false; }
         RefreshHeartRate();
     }
@@ -170,7 +182,7 @@ public sealed partial class MainViewModel
     {
         if (!BleDeviceId.TryParseSavedAddress(_config.HeartRateBleAddress, out var address)) return;
         try { await _bridge.ConnectHeartRateAsync(address, string.IsNullOrWhiteSpace(_config.HeartRateBleName) ? Strings.Hr_Title : _config.HeartRateBleName); }
-        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, ex.Message); AppendLog(HeartRateStatus); }
+        catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, FriendlyErrors.ForHeartRate(ex)); AppendLog(HeartRateStatus); }
         RefreshHeartRate();
     }
 

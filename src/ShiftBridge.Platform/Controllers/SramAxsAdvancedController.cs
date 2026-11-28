@@ -73,15 +73,22 @@ public sealed class SramAxsAdvancedController : IController
     public event Action<ControllerState>? StateChanged;
     public event Action<IReadOnlyList<ButtonEvent>>? ButtonEvents;
     public event Action<int>? BatteryChanged { add { } remove { } }
-    public event Action? InfoChanged { add { } remove { } }
+    /// <summary>Levé seulement à la fin de la boucle de connexion (pas de micrologiciel lu) : la liste propose alors « Connecter ».</summary>
+    public event Action? InfoChanged;
     public event Action<string>? Frame;
     public event Action<string>? Log;
+
+    public bool IsRunning => _runTask is { IsCompleted: false };
 
     public void Start()
     {
         if (_runTask is { IsCompleted: false }) return;
+        _cts?.Dispose(); // boucle précédente terminée : son jeton ne sert plus
         _cts = new CancellationTokenSource();
         _runTask = RunAsync(_cts.Token);
+        // Fin de la boucle (coupure sans reconnexion automatique) : la liste des appareils doit proposer « Connecter ».
+        _ = _runTask.ContinueWith(_ => { try { InfoChanged?.Invoke(); } catch { } }, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public async Task StopAsync()
@@ -201,7 +208,7 @@ public sealed class SramAxsAdvancedController : IController
 
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_linkCts?.Token ?? CancellationToken.None);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(LinkToken());
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             Log?.Invoke($"{Info.Name} : appairage SRAMBond…");
 
@@ -300,6 +307,13 @@ public sealed class SramAxsAdvancedController : IController
     }
 
     private CancellationTokenSource? _keepAliveFor;
+
+    /// <summary>Jeton de la liaison en cours ; déjà annulé si elle vient d'être fermée (source libérée entre-temps).</summary>
+    private CancellationToken LinkToken()
+    {
+        try { return _linkCts?.Token ?? CancellationToken.None; }
+        catch (ObjectDisposedException) { return new CancellationToken(canceled: true); }
+    }
 
     private async Task KeepAliveLoopAsync(CancellationToken ct)
     {
@@ -407,8 +421,11 @@ public sealed class SramAxsAdvancedController : IController
     private async Task CleanupAsync()
     {
         _monitoring = false;
-        try { _linkCts?.Cancel(); } catch { /* déjà libéré */ }
-        _linkCts = null;
+        // Annulé PUIS libéré : un jeton lié non libéré reste inscrit sur celui de la manette jusqu'à sa destruction (une
+        // inscription de plus à chaque reconnexion).
+        var link = Interlocked.Exchange(ref _linkCts, null);
+        try { link?.Cancel(); } catch { /* déjà libéré */ }
+        link?.Dispose();
         var c = _connection;
         _connection = null;
         if (c is null) return;

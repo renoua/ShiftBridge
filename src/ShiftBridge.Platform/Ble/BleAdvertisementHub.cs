@@ -63,6 +63,25 @@ public sealed class BleAdvertisementHub : IDisposable
 
     public bool IsScanning => _scanner.IsRunning;
 
+    /// <summary>Le scanner partagé (pour lui indiquer les appareils connus, voir <see cref="IKnownDevicesScanner"/>).</summary>
+    public IBleScanner Scanner => _scanner;
+
+    /// <summary>
+    /// Relance AUSSITÔT un scan arrêté par le système (Bluetooth rallumé, recherche demandée) au lieu d'attendre la prochaine
+    /// relance différée (jusqu'à 30 s).
+    /// </summary>
+    public void EnsureRunning()
+    {
+        lock (_lock)
+        {
+            if (_running || _disposed || _handlers.Count == 0) return;
+            _running = true;
+            Interlocked.Exchange(ref _restartAttempts, 0);
+            try { _scanner.Start(); }
+            catch (Exception ex) { _running = false; Log?.Invoke($"Relance du scan BLE impossible : {ex.Message}"); }
+        }
+    }
+
     /// <summary>S'abonne aux annonces ; libérer l'objet retourné pour se désabonner (le scan s'arrête avec le dernier abonné).</summary>
     public IDisposable Subscribe(Action<BleAdvertisement> handler)
     {

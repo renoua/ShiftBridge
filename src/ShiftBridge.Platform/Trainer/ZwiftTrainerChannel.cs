@@ -52,7 +52,9 @@ public sealed class ZwiftTrainerChannel : IAsyncDisposable
         _initGap = initGap; _keepAlive = keepAlive; _handshakeTimeout = handshakeTimeout; _attempts = attempts;
     }
 
-    public bool IsActive { get; private set; }
+    // Lu et écrit depuis plusieurs fils (notifications, boucle des rapports, interface) : accès volatils (ARM : Android, Mac).
+    public bool IsActive { get => _isActive; private set => _isActive = value; }
+    private volatile bool _isActive;
 
     /// <summary>Levé une seule fois quand une écriture échoue : le canal n'est plus utilisable.</summary>
     public event Action? Failed;
@@ -103,15 +105,27 @@ public sealed class ZwiftTrainerChannel : IAsyncDisposable
         && chars.Any(c => c.Uuid == ZwiftConstants.SyncRxCharacteristic)
         && chars.Any(c => c.Uuid == ZwiftConstants.SyncTxCharacteristic);
 
-    /// <summary>Handshake + initialisation (aussi utilisé après une reconnexion du trainer). Vrai si le trainer a répondu.</summary>
-    public async Task<bool> ReopenAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Handshake + initialisation (aussi utilisé après une reconnexion du trainer). Vrai si le trainer a répondu.
+    /// <paramref name="attempts"/> : essais du handshake (par défaut ceux de l'ouverture) ; moins après une reconnexion, pour ne
+    /// pas tenir le canal (et les réglages de l'interface qui l'attendent) jusqu'à 12 s.
+    /// </summary>
+    public async Task<bool> ReopenAsync(CancellationToken ct = default, int? attempts = null)
     {
         IsActive = false;
-        return await OpenSessionAsync(ct);
+        return await OpenSessionAsync(ct, attempts);
     }
 
-    private async Task<bool> OpenSessionAsync(CancellationToken ct)
+    /// <summary>
+    /// Le trainer a peut-être reçu un rapport natif (initialisation faite) qu'il n'a pas encore relâché. Reste vrai après un
+    /// échec d'écriture (<see cref="IsActive"/> faux) : la libération doit quand même tenter le rapport 0, sinon le trainer
+    /// garde son dernier rapport pendant que le proxy repasse à la mise à l'échelle FTMS (vitesses appliquées deux fois).
+    /// </summary>
+    private volatile bool _mayHoldGear;
+
+    private async Task<bool> OpenSessionAsync(CancellationToken ct, int? attempts = null)
     {
+        int maxAttempts = Math.Max(1, attempts ?? _attempts);
         // Canal libéré pendant une reconnexion : il ne doit pas se rabonner à la liaison (il recevrait encore les trames).
         if (_disposed) return false;
         _link.Notification -= OnNotification;
@@ -126,15 +140,18 @@ public sealed class ZwiftTrainerChannel : IAsyncDisposable
 
         // Handshake : « RideOn » + 02 01 ; la réponse commence par « RideOn ».
         bool replied = false;
-        for (int attempt = 1; attempt <= _attempts && !replied; attempt++)
+        for (int attempt = 1; attempt <= maxAttempts && !replied; attempt++)
         {
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             lock (_lock) _rideOnReply = tcs;
             try { await RawWriteAsync(ZwiftTrainerCodec.RideOnTrainer); }
-            catch (Exception ex) { Log?.Invoke($"Handshake Zwift : écriture refusée ({ex.Message})"); return false; }
+            catch (Exception ex) { lock (_lock) _rideOnReply = null; Log?.Invoke($"Handshake Zwift : écriture refusée ({ex.Message})"); return false; }
 
-            replied = await Task.WhenAny(tcs.Task, Task.Delay(_handshakeTimeout, ct)) == tcs.Task;
-            if (!replied) Log?.Invoke($"Handshake Zwift : pas de réponse (essai {attempt}/{_attempts})");
+            // WaitAsync (et non WhenAny + Delay) : le délai est libéré dès la réponse au lieu de courir jusqu'au bout.
+            try { replied = await tcs.Task.WaitAsync(_handshakeTimeout, ct); }
+            catch (TimeoutException) { replied = false; }
+            catch (OperationCanceledException) { lock (_lock) _rideOnReply = null; return false; }
+            if (!replied) Log?.Invoke($"Handshake Zwift : pas de réponse (essai {attempt}/{maxAttempts})");
         }
         lock (_lock) _rideOnReply = null;
         if (!replied) return false;
@@ -145,6 +162,7 @@ public sealed class ZwiftTrainerChannel : IAsyncDisposable
         try
         {
             await RawWriteAsync(ZwiftTrainerCodec.InitFrame);                                     await Gap(ct);
+            _mayHoldGear = true; // à partir d'ici le trainer peut appliquer un rapport natif
             await RawWriteAsync(ZwiftTrainerCodec.EncodePhysical(_gearRatio, _bikeKg, _riderKg)); await Gap(ct);
             await RawWriteAsync(ZwiftTrainerCodec.InfoRequest);                                   await Gap(ct);
             await RawWriteAsync(ZwiftTrainerCodec.EncodeSimulation(sim, full: true));             await Gap(ct);
@@ -253,8 +271,13 @@ public sealed class ZwiftTrainerChannel : IAsyncDisposable
     /// <summary>Libère le virtual shifting du trainer (rapport 0, d'après TrainerHUD). Au mieux : ignoré si la liaison est perdue.</summary>
     public async Task ReleaseAsync()
     {
-        if (!IsActive) return;
-        try { await RawWriteAsync(ZwiftTrainerCodec.EncodePhysical(0)); Log?.Invoke("Virtual shifting natif libéré (rapport 0)."); }
+        if (!IsActive && !_mayHoldGear) return;
+        try
+        {
+            await RawWriteAsync(ZwiftTrainerCodec.EncodePhysical(0));
+            _mayHoldGear = false;
+            Log?.Invoke("Virtual shifting natif libéré (rapport 0).");
+        }
         catch { /* trainer déjà parti */ }
     }
 

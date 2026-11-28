@@ -26,6 +26,16 @@ public interface IBleScanner : IDisposable
     void Stop();
 }
 
+/// <summary>
+/// Scanner qui peut se restreindre aux appareils déjà connus quand le système l'impose (Android écran éteint : un scan sans
+/// filtre n'y rend plus rien). Facultatif : les autres plateformes l'ignorent.
+/// </summary>
+public interface IKnownDevicesScanner
+{
+    /// <summary>Adresses (texte « AA:BB:… ») des manettes, du trainer et du capteur cardio connus.</summary>
+    void SetKnownDevices(IReadOnlyCollection<string> addresses);
+}
+
 /// <summary>Mode d'abonnement d'une caractéristique (valeur du descripteur de configuration 0x2902).</summary>
 public enum BleNotifyMode { None, Notify, Indicate }
 
@@ -125,8 +135,18 @@ public sealed class NullBlePlatform : IBlePlatform
 /// <summary>Adresse BLE sous forme d'entier (48 bits, octet de poids fort en premier) ↔ texte « AA:BB:CC:DD:EE:FF ».</summary>
 public static class BleAddress
 {
-    public static string ToText(ulong address) =>
-        string.Join(":", BitConverter.GetBytes(address).Take(6).Reverse().Select(b => b.ToString("X2")));
+    /// <summary>« AA:BB:CC:DD:EE:FF » : une seule allocation (appelé plusieurs fois par annonce reçue).</summary>
+    public static string ToText(ulong address) => string.Create(17, address, static (span, a) =>
+    {
+        const string Hex = "0123456789ABCDEF";
+        for (int i = 0; i < 6; i++)
+        {
+            byte b = (byte)(a >> (8 * (5 - i)));
+            span[i * 3] = Hex[b >> 4];
+            span[i * 3 + 1] = Hex[b & 0xF];
+            if (i < 5) span[i * 3 + 2] = ':';
+        }
+    });
 
     public static bool TryParse(string? text, out ulong address)
     {

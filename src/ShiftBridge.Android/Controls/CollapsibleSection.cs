@@ -10,10 +10,12 @@ public sealed class CollapsibleSection : ContentView
     public static readonly BindableProperty TitleProperty = BindableProperty.Create(
         nameof(Title), typeof(string), typeof(CollapsibleSection), "", propertyChanged: (b, _, _) => ((CollapsibleSection)b).Refresh());
     public static readonly BindableProperty IsExpandedProperty = BindableProperty.Create(
-        nameof(IsExpanded), typeof(bool), typeof(CollapsibleSection), false, propertyChanged: (b, _, _) => ((CollapsibleSection)b).Refresh());
+        nameof(IsExpanded), typeof(bool), typeof(CollapsibleSection), false, BindingMode.TwoWay,
+        propertyChanged: (b, _, _) => ((CollapsibleSection)b).Refresh());
 
     private readonly Label _chevron;
     private readonly Label _title;
+    private readonly HorizontalStackLayout _header;
     private readonly ContentView _host;
 
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
@@ -28,12 +30,15 @@ public sealed class CollapsibleSection : ContentView
         _title = new Label { FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = accent, VerticalOptions = LayoutOptions.Center };
         var header = new HorizontalStackLayout
         {
-            Spacing = 6, Padding = new Thickness(0, 10), MinimumHeightRequest = 44, HorizontalOptions = LayoutOptions.Start,
+            Spacing = 6, Padding = new Thickness(0, 10), MinimumHeightRequest = 48, HorizontalOptions = LayoutOptions.Start,
             Children = { _chevron, _title },
         };
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => IsExpanded = !IsExpanded;
         header.GestureRecognizers.Add(tap);
+        // Lecteur d'écran : seul l'en-tête est décrit (titre + état), comme un bouton ; le contenu reste lisible élément par élément.
+        A11y.SetIsButton(header, true);
+        _header = header;
 
         _host = new ContentView { IsVisible = false };
         Content = new VerticalStackLayout { Spacing = 0, Children = { header, _host } };
@@ -45,6 +50,6 @@ public sealed class CollapsibleSection : ContentView
         _chevron.Text = IsExpanded ? Icons.Expanded : Icons.Collapsed;
         _title.Text = Title;
         _host.IsVisible = IsExpanded;
-        SemanticProperties.SetDescription(this, Title);
+        SemanticProperties.SetDescription(_header, $"{Title}, {(IsExpanded ? Core.Localization.Strings.A11y_Expanded : Core.Localization.Strings.A11y_Collapsed)}");
     }
 }

@@ -179,6 +179,101 @@ public class AppProfileTests
         }
         finally { File.Delete(path); }
     }
+
+    // ---------- Réglages du trainer par appli (E5) ----------
+
+    private static async Task<(BridgeService Bridge, FakeTransport App, string Key)> WithTrainerProfile(AppConfig config, TrainerOverrides overrides)
+    {
+        var bridge = new BridgeService(config);
+        var app = new FakeTransport("appli");
+        await bridge.AddTransportAsync(app);
+        string key = bridge.CreateAppProfile("Zwift")!;
+        bridge.SetProfileTrainer(key, overrides);
+        return (bridge, app, key);
+    }
+
+    [Fact]
+    public async Task An_apps_trainer_settings_apply_while_it_is_connected_and_the_general_ones_come_back_after()
+    {
+        var config = new AppConfig { GearCount = 24, ChainringTeeth = 34, CogTeeth = 14, AppHandlesShifting = false };
+        var (bridge, app, _) = await WithTrainerProfile(config,
+            new TrainerOverrides { GearCount = 12, ChainringTeeth = 50, CogTeeth = 17, AppHandlesShifting = true });
+        await using var _b = bridge;
+
+        // Profil par défaut actif : réglages généraux.
+        Assert.Equal(24, bridge.Gear.GearCount);
+        Assert.Null(bridge.TrainerSettingsProfileName);
+
+        app.RaiseAppInfo(new ObcAppInfo("Zwift", "1", []));
+        await Until(() => bridge.AppHandlesShifting);
+        Assert.Equal(12, bridge.Gear.GearCount);
+        Assert.Equal(new ShiftBridge.Core.Trainer.Drivetrain(50, 17), bridge.Drivetrain);
+        Assert.True(bridge.AppHandlesShiftingSetting);
+        Assert.Equal("Zwift", bridge.TrainerSettingsProfileName);
+
+        app.Disconnect();
+        await Until(() => !bridge.AppHandlesShifting);
+        Assert.Equal(24, bridge.Gear.GearCount);
+        Assert.Equal(new ShiftBridge.Core.Trainer.Drivetrain(34, 14), bridge.Drivetrain);
+        Assert.Null(bridge.TrainerSettingsProfileName);
+        // Les réglages généraux n'ont pas bougé.
+        Assert.Equal(24, config.GearCount);
+        Assert.False(config.AppHandlesShifting);
+    }
+
+    [Fact]
+    public async Task Trainer_setters_write_to_the_active_profile_only_for_what_it_overrides()
+    {
+        var config = new AppConfig { GearCount = 24, ChainringTeeth = 34, CogTeeth = 14, AppHandlesShifting = false };
+        var (bridge, app, key) = await WithTrainerProfile(config, new TrainerOverrides { GearCount = 12, AppHandlesShifting = false });
+        await using var _b = bridge;
+        app.RaiseAppInfo(new ObcAppInfo("Zwift", "1", []));
+        Assert.Equal(12, bridge.Gear.GearCount);
+
+        bridge.SetGearCount(16);                                       // remplacé par le profil
+        bridge.SetDrivetrain(new ShiftBridge.Core.Trainer.Drivetrain(50, 17)); // non remplacé : réglage général
+        await bridge.SetAppHandlesShiftingAsync(true);                 // remplacé par le profil
+
+        var o = bridge.GetProfileTrainer(key)!;
+        Assert.Equal(16, o.GearCount);
+        Assert.True(o.AppHandlesShifting);
+        Assert.Null(o.ChainringTeeth);
+        Assert.Equal(24, config.GearCount);
+        Assert.False(config.AppHandlesShifting);
+        Assert.Equal(50, config.ChainringTeeth);
+        Assert.Equal(17, config.CogTeeth);
+        Assert.Equal(16, bridge.Gear.GearCount);
+        Assert.True(bridge.AppHandlesShifting);
+    }
+
+    [Fact]
+    public async Task Without_an_active_app_profile_the_setters_write_the_general_settings()
+    {
+        var config = new AppConfig { GearCount = 24 };
+        var (bridge, _, key) = await WithTrainerProfile(config, new TrainerOverrides { GearCount = 12 });
+        await using var _b = bridge;
+
+        bridge.SetGearCount(18);
+
+        Assert.Equal(18, config.GearCount);
+        Assert.Equal(12, bridge.GetProfileTrainer(key)!.GearCount);
+    }
+
+    [Fact]
+    public async Task Removing_a_profiles_trainer_settings_while_it_is_active_restores_the_general_ones()
+    {
+        var config = new AppConfig { GearCount = 24 };
+        var (bridge, app, key) = await WithTrainerProfile(config, new TrainerOverrides { GearCount = 12 });
+        await using var _b = bridge;
+        app.RaiseAppInfo(new ObcAppInfo("Zwift", "1", []));
+        Assert.Equal(12, bridge.Gear.GearCount);
+
+        bridge.SetProfileTrainer(key, null);
+
+        Assert.Equal(24, bridge.Gear.GearCount);
+        Assert.Null(bridge.GetProfileTrainer(key));
+        Assert.Null(bridge.TrainerSettingsProfileName);
+    }
 }
 
 public class AppProfileOverDirConTests

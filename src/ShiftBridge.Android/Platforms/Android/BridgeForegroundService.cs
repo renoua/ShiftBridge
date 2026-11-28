@@ -26,7 +26,9 @@ public class BridgeForegroundService : Service
     private static readonly long WakeLockMaxMs = (long)TimeSpan.FromHours(6).TotalMilliseconds; // filet de sécurité contre une fuite
 
     private WifiManager.MulticastLock? _multicast;
+    private WifiManager.WifiLock? _wifi;
     private PowerManager.WakeLock? _wake;
+    private long _wakeRenewedTick;
     private MainViewModel? _observed;
 
     public override IBinder? OnBind(Intent? intent) => null;
@@ -53,6 +55,9 @@ public class BridgeForegroundService : Service
             // Permission de type refusée, ou démarrage interdit en arrière-plan : on ne plante pas, le pont reste actif dans l'activité.
             Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() =>
                 AppRuntime.ViewModel.ReportError(Loc.Fmt(Strings.Err_ForegroundService, ex.Message)));
+            // Relance « sticky » refusée (Android 12+ interdit de passer au premier plan depuis l'arrière-plan) : sans activité,
+            // personne ne relancerait le pont. On le dit à l'utilisateur au lieu de s'arrêter en silence.
+            if (MainActivity.Current is null) PostReopenNotification();
             StopSelf();
             return StartCommandResult.NotSticky;
         }
@@ -104,6 +109,7 @@ public class BridgeForegroundService : Service
     {
         if (_notifyScheduled) return;
         _notifyScheduled = true;
+        RenewWakeLockIfDue();
         _ = Task.Delay(500).ContinueWith(_ => Microsoft.Maui.ApplicationModel.MainThread.BeginInvokeOnMainThread(() =>
         {
             _notifyScheduled = false;
@@ -149,6 +155,31 @@ public class BridgeForegroundService : Service
             .Build()!;
     }
 
+    /// <summary>Notification simple (non permanente) qui rouvre l'appli : le pont n'a pas pu repartir seul en arrière-plan.</summary>
+    private void PostReopenNotification()
+    {
+        try
+        {
+            var open = PendingIntent.GetActivity(this, 0,
+                new Intent(this, typeof(MainActivity)).SetFlags(ActivityFlags.SingleTop | ActivityFlags.NewTask),
+                PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
+#pragma warning disable CA1422 // constructeur sans canal : seulement avant Android 8
+            var builder = OperatingSystem.IsAndroidVersionAtLeast(26)
+                ? new Notification.Builder(this, ChannelId)
+                : new Notification.Builder(this);
+#pragma warning restore CA1422
+            var notification = builder
+                .SetContentTitle(Strings.Notif_ReopenTitle)!
+                .SetContentText(Strings.Notif_ReopenText)!
+                .SetSmallIcon(Resource.Drawable.ic_stat_shiftbridge)!
+                .SetContentIntent(open)!
+                .SetAutoCancel(true)!
+                .Build()!;
+            (GetSystemService(NotificationService) as NotificationManager)?.Notify(NotificationId + 1, notification);
+        }
+        catch { /* notifications refusées : rien d'autre à faire */ }
+    }
+
     private void EnsureChannel()
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(26)) return; // pas de canaux avant Android 8
@@ -172,16 +203,44 @@ public class BridgeForegroundService : Service
             }
             if (_multicast is { IsHeld: false }) _multicast.Acquire();
 
+            // Wi-Fi à faible latence : écran éteint, l'économie d'énergie du Wi-Fi ajoutait 100 à 300 ms aux appuis envoyés
+            // en OBC réseau ou DirCon vers un PC ou une Apple TV.
+            if (_wifi is null && GetSystemService(WifiService) is WifiManager wifiManager)
+            {
+#pragma warning disable CA1422 // FullHighPerf : obsolète en 29+, utilisé seulement avant
+                var mode = OperatingSystem.IsAndroidVersionAtLeast(29) ? global::Android.Net.WifiMode.FullLowLatency : global::Android.Net.WifiMode.FullHighPerf;
+#pragma warning restore CA1422
+                _wifi = wifiManager.CreateWifiLock(mode, "shiftbridge-wifi");
+                _wifi?.SetReferenceCounted(false);
+            }
+            if (_wifi is { IsHeld: false }) _wifi.Acquire();
+
             if (_wake is null && GetSystemService(PowerService) is PowerManager pm)
+            {
                 _wake = pm.NewWakeLock(WakeLockFlags.Partial, "shiftbridge:bridge");
-            if (_wake is { IsHeld: false }) _wake.Acquire(WakeLockMaxMs);
+                _wake?.SetReferenceCounted(false); // un nouvel Acquire(délai) repousse l'échéance au lieu d'empiler
+            }
+            _wake?.Acquire(WakeLockMaxMs);
+            _wakeRenewedTick = System.Environment.TickCount64;
         }
         catch (Exception ex) { AppRuntime.ViewModel.ReportError(Loc.Fmt(Strings.Err_LocksUnavailable, ex.Message)); }
+    }
+
+    /// <summary>
+    /// Le wake lock expire au bout de 6 h (filet contre une fuite) : sans renouvellement, une très longue séance perdait le
+    /// maintien du CPU. Renouvelé au plus toutes les 30 min, au fil des mises à jour de la notification.
+    /// </summary>
+    private void RenewWakeLockIfDue()
+    {
+        if (System.Environment.TickCount64 - _wakeRenewedTick < (long)TimeSpan.FromMinutes(30).TotalMilliseconds) return;
+        _wakeRenewedTick = System.Environment.TickCount64;
+        try { _wake?.Acquire(WakeLockMaxMs); } catch { /* service en cours d'arrêt */ }
     }
 
     private void ReleaseLocks()
     {
         try { if (_multicast is { IsHeld: true }) _multicast.Release(); } catch { }
+        try { if (_wifi is { IsHeld: true }) _wifi.Release(); } catch { }
         try { if (_wake is { IsHeld: true }) _wake.Release(); } catch { }
     }
 

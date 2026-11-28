@@ -91,6 +91,17 @@
                               AutomationProperties.Name="{x:Static loc:Strings.Lang_Label}" />
                     <TextBlock Text="{x:Static loc:Strings.Lang_RestartNote}" Style="{StaticResource Caption}" Margin="0,8,0,0"
                                Visibility="{Binding LanguageRestartNeeded, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="{x:Static loc:Strings.Lang_RestartNow}" Command="{Binding RestartNowCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                            Visibility="{Binding CanRestartForLanguage, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- Unités : vitesse, poids, distance par tour de pédale -->
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,6">
+                        <TextBlock Text="{x:Static loc:Strings.Units_Label}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                        <TextBlock Style="{StaticResource InfoIcon}" VerticalAlignment="Center" ToolTip="{x:Static loc:Strings.Units_Tip}" />
+                    </StackPanel>
+                    <ComboBox ItemsSource="{Binding UnitOptions}" SelectedItem="{Binding SelectedUnitOption}" DisplayMemberPath="Name"
+                              HorizontalAlignment="Left" Width="240"
+                              AutomationProperties.Name="{x:Static loc:Strings.Units_Label}" />
                 </StackPanel>
             </Border>
 
@@ -122,6 +133,7 @@
                             HorizontalAlignment="Left" />
                     <Button Content="{x:Static loc:Strings.Settings_OpenOnboarding}" Command="{Binding OpenOnboardingCommand}"
                             HorizontalAlignment="Left" Margin="0,10,0,0" />
+                    <CheckBox Content="{x:Static loc:Strings.Settings_ShowNextStep}" IsChecked="{Binding ShowNextStepBanner}" Margin="0,12,0,0" />
                     <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0"
                                Text="{x:Static loc:Strings.Settings_ToolsHelp}" />
                     <Button Content="{x:Static loc:Strings.Settings_PrivacyPolicy}" Command="{Binding OpenPrivacyPolicyCommand}"

@@ -92,11 +92,19 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
 
     public async Task EnableNotificationsAsync(Guid characteristic, bool enable = true)
     {
-        lock (_lock) { if (enable) _subscribed.Add(characteristic); else _subscribed.Remove(characteristic); }
         ITrainerLink? inner; bool up;
-        lock (_lock) { inner = _inner; up = State == LinkState.Connected; }
-        // Pendant une coupure on se contente de mémoriser : l'abonnement est rétabli à la reconnexion.
-        if (up && inner is not null) await inner.EnableNotificationsAsync(characteristic, enable);
+        lock (_lock)
+        {
+            inner = _inner; up = State == LinkState.Connected && inner is not null;
+            if (!enable) _subscribed.Remove(characteristic);
+            // Pendant une coupure on se contente de mémoriser : l'abonnement est rétabli à la reconnexion.
+            else if (!up) _subscribed.Add(characteristic);
+        }
+        if (!up) return;
+        await inner!.EnableNotificationsAsync(characteristic, enable);
+        // Mémorisé seulement une fois accepté : une caractéristique que le trainer refuse ne doit pas faire échouer chaque
+        // reconnexion ultérieure (le trainer ne revenait jamais).
+        if (enable) lock (_lock) _subscribed.Add(characteristic);
     }
 
     private ITrainerLink Current()
@@ -201,13 +209,14 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
                 await Task.Delay(delay, ct);
                 var next = await _factory(ct);
                 if (_disposed) { try { await next.DisposeAsync(); } catch { } return; } // arrêt pendant la connexion : ne pas laisser fuir la liaison
+                // Coupure de la NOUVELLE liaison pendant la restauration : son signal passe par OnInnerDisconnected, ignoré
+                // tant que _reconnecting est vrai ; on la retient ici pour la traiter une fois la reconnexion publiée.
+                var dropped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnDropped() => dropped.TrySetResult();
+                next.Disconnected += OnDropped;
                 Attach(next);
-                try
-                {
-                    Guid[] toRestore; lock (_lock) toRestore = [.. _subscribed];
-                    foreach (var ch in toRestore) await next.EnableNotificationsAsync(ch);
-                }
-                catch { Detach(next); try { await next.DisposeAsync(); } catch { } throw; }
+                try { await RestoreSubscriptionsAsync(next); }
+                catch { next.Disconnected -= OnDropped; Detach(next); try { await next.DisposeAsync(); } catch { } throw; }
 
                 bool closed;
                 lock (_lock)
@@ -215,13 +224,14 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
                     closed = _disposed;
                     if (!closed) { _inner = next; _reconnecting = false; ReconnectCount++; }
                 }
+                next.Disconnected -= OnDropped;
                 if (closed) { Detach(next); try { await next.DisposeAsync(); } catch { } return; }
                 Interlocked.Exchange(ref _lastNotificationTick, Environment.TickCount64);
                 SetState(LinkState.Connected);
                 Log?.Invoke($"Trainer reconnecté (reconnexion n°{ReconnectCount})");
                 Reconnected?.Invoke();
                 // Coupure survenue pendant que _reconnecting était encore vrai : son signal a été ignoré, on la traite ici.
-                if (!next.IsConnected) BeginReconnect("liaison perdue juste après la reconnexion");
+                if (dropped.Task.IsCompleted || !next.IsConnected) BeginReconnect("liaison perdue juste après la reconnexion");
                 return;
             }
             catch (OperationCanceledException) { return; }
@@ -233,6 +243,29 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
         }
     }
 
+    /// <summary>
+    /// Rétablit les abonnements un par un : un refus isolé (caractéristique propre à un constructeur, appairage exigé…) est
+    /// journalisé sans faire échouer la reconnexion. Échec seulement si la liaison est retombée ou si AUCUN abonnement n'a pu
+    /// être rétabli (trainer inutilisable : on réessaie plus tard).
+    /// </summary>
+    private async Task RestoreSubscriptionsAsync(ITrainerLink next)
+    {
+        Guid[] toRestore; lock (_lock) toRestore = [.. _subscribed];
+        int restored = 0;
+        Exception? last = null;
+        foreach (var ch in toRestore)
+        {
+            try { await next.EnableNotificationsAsync(ch); restored++; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = ex;
+                Log?.Invoke($"Reconnexion : abonnement à {ch} refusé ({ex.Message})");
+                if (!next.IsConnected) throw;
+            }
+        }
+        if (toRestore.Length > 0 && restored == 0) throw last ?? new IOException(Strings.Err_TrainerNotConnected);
+    }
+
     private void SetState(LinkState s)
     {
         lock (_lock) { if (State == s) return; State = s; }
@@ -241,6 +274,7 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
         _disposed = true;
         _cts.Cancel();
         ITrainerLink? inner;

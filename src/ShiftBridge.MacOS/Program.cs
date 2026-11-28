@@ -10,6 +10,9 @@ internal static class Program
     private static void Main(string[] args)
     {
         AppLanguage.Apply(ConfigStore.Load().Language);
+        // Journal des plantages (crash.log, repris par le rapport de diagnostic) : macOS n'en avait pas.
+        ShiftBridge.Presentation.CrashLog.HookProcess();
+        ObjCRuntime.Runtime.MarshalManagedException += (_, e) => ShiftBridge.Presentation.CrashLog.Write("Exception vers le code natif", e.Exception);
         AppBuilder.Configure<MacApp>()
             .UsePlatformDetect()
             .StartWithClassicDesktopLifetime(args);

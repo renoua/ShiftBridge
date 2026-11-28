@@ -24,8 +24,10 @@ public sealed class DirConClient : ITrainerLink
     private CancellationTokenSource? _cts;
     private NetworkStream? _stream;
     private byte _seq;
+    // TcpClient.Connected reste vrai après une fermeture propre par le trainer : la fin de la boucle de lecture fait foi.
+    private volatile bool _alive;
 
-    public bool IsConnected => _tcp.Connected;
+    public bool IsConnected => _alive && _tcp.Connected;
 
     /// <summary>Notification (ou indication) reçue du trainer : caractéristique + valeur.</summary>
     public event Action<Guid, byte[]>? Notification;
@@ -36,7 +38,10 @@ public sealed class DirConClient : ITrainerLink
     {
         await _tcp.ConnectAsync(host, port, ct);
         _stream = _tcp.GetStream();
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // Jeton propre à la liaison, NON lié à ct : ct borne souvent la seule connexion (délai de 8 s) et l'annulerait
+        // juste après, coupant la boucle de lecture sans que personne ne s'en aperçoive.
+        _cts = new CancellationTokenSource();
+        _alive = true;
         _ = ReadLoopAsync(_cts.Token);
     }
 
@@ -135,9 +140,11 @@ public sealed class DirConClient : ITrainerLink
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
         finally
         {
+            _alive = false;
             lock (_lock)
                 foreach (var t in _pending.Values) t.TrySetException(new IOException(Strings.Err_DirConLost));
-            Disconnected?.Invoke();
+            try { Disconnected?.Invoke(); }
+            catch (Exception ex) { Log?.Invoke($"DirCon : traitement de la déconnexion en échec ({ex.Message})"); }
         }
     }
 
@@ -156,10 +163,11 @@ public sealed class DirConClient : ITrainerLink
         tcs.TrySetResult(p);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        _cts?.Cancel();
+        _alive = false;
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
         try { _tcp.Dispose(); } catch { }
-        await Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 }

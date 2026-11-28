@@ -10,14 +10,17 @@ namespace ShiftBridge.Desktop;
 public static class DesktopFiles
 {
     private static readonly FilePickerFileType Json = new("JSON") { Patterns = ["*.json"], MimeTypes = ["application/json"] };
+    private static readonly FilePickerFileType Text = new("Text") { Patterns = ["*.txt"], MimeTypes = ["text/plain"] };
 
+    /// <summary>Type proposé d'après l'extension du nom suggéré : réglages (.json) ou journal (.txt).</summary>
     public static async Task<bool> SaveTextAsync(TopLevel owner, string suggestedName, string content)
     {
+        bool text = suggestedName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase);
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             SuggestedFileName = suggestedName,
-            DefaultExtension = "json",
-            FileTypeChoices = [Json],
+            DefaultExtension = text ? "txt" : "json",
+            FileTypeChoices = [text ? Text : Json],
         });
         if (file is null) return false;
         await using var stream = await file.OpenWriteAsync();

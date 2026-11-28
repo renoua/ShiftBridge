@@ -29,6 +29,7 @@ public sealed class InfoButton : Label
         MinimumWidthRequest = 48;  // cible tactile minimale recommandée (48 dp)
         MinimumHeightRequest = 48;
         SemanticProperties.SetDescription(this, Strings.Common_Info);
+        A11y.SetIsButton(this, true); // annoncé comme un bouton, pas comme un simple texte
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {

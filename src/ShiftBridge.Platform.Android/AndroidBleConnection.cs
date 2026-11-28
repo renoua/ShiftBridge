@@ -46,7 +46,11 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     private readonly TimeSpan _timeout;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<Guid, BleServiceInfo> _infos = [];
-    private BluetoothGatt? _gatt;
+    private volatile BluetoothGatt? _gatt;
+    /// <summary>Liaison ouverte ; une liaison libérée entre-temps donne une IOException (et non une NullReferenceException).</summary>
+    private BluetoothGatt Gatt => _gatt ?? throw new IOException(Strings.Err_LinkClosed);
+    /// <summary>Une découverte à la fois : deux appels simultanés (manette + inspecteur) lançaient deux DiscoverServices.</summary>
+    private readonly SemaphoreSlim _discoverGate = new(1, 1);
     private TaskCompletionSource<bool>? _connect;
     private PendingOp? _op;
     private volatile bool _connected;
@@ -88,36 +92,43 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
 
         // Priorité haute pour toutes les liaisons (pas seulement quand BleConnectOptions.HighPriority est demandé) :
         // intervalle de connexion court = latence des boutons minimale ; MTU large (App Info, trames Zwift).
-        try { _gatt.RequestConnectionPriority(GattConnectionPriority.High); } catch { /* optionnel */ }
-        try { await RunAsync(OpKind.Mtu, null, () => _gatt!.RequestMtu(PreferredMtu), Strings.Op_NegotiateMtu); }
+        try { Gatt.RequestConnectionPriority(GattConnectionPriority.High); } catch { /* optionnel */ }
+        try { await RunAsync(OpKind.Mtu, null, () => Gatt.RequestMtu(PreferredMtu), Strings.Op_NegotiateMtu); }
         catch (IOException) { /* certains appareils ne répondent pas : le MTU par défaut convient */ }
     }
 
     public async Task<IReadOnlyList<BleServiceInfo>> DiscoverAsync(Func<Guid, bool>? serviceFilter = null, bool strict = false, CancellationToken ct = default)
     {
         ThrowIfClosed();
-        if (!_discovered)
+        await _discoverGate.WaitAsync(ct);
+        try
         {
-            RefreshCache(_gatt!);
-            var (status, _) = await RunAsync(OpKind.Discover, null, () => _gatt!.DiscoverServices(), Strings.Op_DiscoverServices);
-            if (status != GattStatus.Success) throw new IOException(Loc.Fmt(Strings.Err_GattServicesStatus, (int)status));
-            _discovered = true;
-        }
-
-        var result = new List<BleServiceInfo>();
-        foreach (var svc in _gatt!.Services ?? [])
-        {
-            var uuid = AndroidBle.ToGuid(svc.Uuid!);
-            if (serviceFilter is not null && !serviceFilter(uuid)) continue;
-            if (!_infos.TryGetValue(uuid, out var info))
+            if (!_discovered)
             {
-                info = new BleServiceInfo(uuid, [.. (svc.Characteristics ?? [])
-                    .Select(c => new BleCharacteristicInfo(AndroidBle.ToGuid(c.Uuid!), (uint)(int)c.Properties))]);
-                _infos[uuid] = info;
+                RefreshCache(Gatt);
+                var (status, _) = await RunAsync(OpKind.Discover, null, () => Gatt.DiscoverServices(), Strings.Op_DiscoverServices);
+                if (status != GattStatus.Success) throw new IOException(Loc.Fmt(Strings.Err_GattServicesStatus, (int)status));
+                _discovered = true;
             }
-            result.Add(info);
+
+            var result = new List<BleServiceInfo>();
+            foreach (var svc in Gatt.Services ?? [])
+            {
+                var uuid = AndroidBle.ToGuid(svc.Uuid!);
+                if (serviceFilter is not null && !serviceFilter(uuid)) continue;
+                BleServiceInfo? info;
+                lock (_infos) _infos.TryGetValue(uuid, out info);
+                if (info is null)
+                {
+                    info = new BleServiceInfo(uuid, [.. (svc.Characteristics ?? [])
+                        .Select(c => new BleCharacteristicInfo(AndroidBle.ToGuid(c.Uuid!), (uint)(int)c.Properties))]);
+                    lock (_infos) _infos[uuid] = info;
+                }
+                result.Add(info);
+            }
+            return result;
         }
-        return result;
+        finally { _discoverGate.Release(); }
     }
 
     public async Task<byte[]> ReadAsync(Guid service, Guid characteristic)
@@ -125,7 +136,7 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
         var ch = Find(service, characteristic);
         // La valeur revient avec l'opération elle-même (et non par un champ partagé) : deux lectures successives ne
         // peuvent plus s'écraser l'une l'autre.
-        var (status, value) = await RunAsync(OpKind.Read, characteristic, () => _gatt!.ReadCharacteristic(ch), Loc.Fmt(Strings.Op_Read, characteristic));
+        var (status, value) = await RunAsync(OpKind.Read, characteristic, () => Gatt.ReadCharacteristic(ch), Loc.Fmt(Strings.Op_Read, characteristic));
         if (status != GattStatus.Success) throw new IOException(Loc.Fmt(Strings.Err_ReadStatus, (int)status));
         return value ?? [];
     }
@@ -142,7 +153,7 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     {
         var ch = Find(service, characteristic);
         // Côté local d'abord : aucune trame n'est perdue entre l'activation distante et l'abonnement.
-        if (!_gatt!.SetCharacteristicNotification(ch, mode != BleNotifyMode.None))
+        if (!Gatt.SetCharacteristicNotification(ch, mode != BleNotifyMode.None))
             throw new IOException(Loc.Fmt(Strings.Err_LocalSubscribeRefused, characteristic));
 
         var cccd = ch.GetDescriptor(AndroidBle.ToUuid(AndroidBle.Cccd))
@@ -162,21 +173,21 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     private bool WriteCharacteristic(BluetoothGattCharacteristic ch, byte[] value, GattWriteType type)
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
-            return _gatt!.WriteCharacteristic(ch, value, (int)type) == 0; // BluetoothStatusCodes.SUCCESS
+            return Gatt.WriteCharacteristic(ch, value, (int)type) == 0; // BluetoothStatusCodes.SUCCESS
 #pragma warning disable CA1422 // API dépréciée, seule disponible avant Android 13
         ch.WriteType = type;
         ch.SetValue(value);
-        return _gatt!.WriteCharacteristic(ch);
+        return Gatt.WriteCharacteristic(ch);
 #pragma warning restore CA1422
     }
 
     private bool WriteDescriptor(BluetoothGattDescriptor descriptor, byte[] value)
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
-            return _gatt!.WriteDescriptor(descriptor, value) == 0;
+            return Gatt.WriteDescriptor(descriptor, value) == 0;
 #pragma warning disable CA1422
         descriptor.SetValue(value);
-        return _gatt!.WriteDescriptor(descriptor);
+        return Gatt.WriteDescriptor(descriptor);
 #pragma warning restore CA1422
     }
 
@@ -250,7 +261,7 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     private BluetoothGattCharacteristic Find(Guid service, Guid characteristic)
     {
         ThrowIfClosed();
-        var ch = _gatt!.GetService(AndroidBle.ToUuid(service))?.GetCharacteristic(AndroidBle.ToUuid(characteristic));
+        var ch = Gatt.GetService(AndroidBle.ToUuid(service))?.GetCharacteristic(AndroidBle.ToUuid(characteristic));
         return ch ?? throw new IOException(Loc.Fmt(Strings.Err_UnknownCharacteristic, characteristic));
     }
 
@@ -275,7 +286,12 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
         _connected = false;
         _connect?.TrySetException(new BleDeviceNotFoundException(Loc.Fmt(Strings.Err_ConnectStatus, (int)status)));
         _op?.Done.TrySetException(new IOException(Strings.Err_LinkLost));
-        if (wasConnected && !_disposed && Interlocked.Exchange(ref _disconnectRaised, 1) == 0) Disconnected?.Invoke();
+        if (wasConnected && !_disposed && Interlocked.Exchange(ref _disconnectRaised, 1) == 0)
+        {
+            // Fil Binder : une exception levée par un abonné ferait planter tout le processus.
+            try { Disconnected?.Invoke(); }
+            catch (Exception ex) { Log?.Invoke($"Traitement de la déconnexion en échec : {ex.Message}"); }
+        }
     }
 
     public override void OnServicesDiscovered(BluetoothGatt? gatt, GattStatus status) => Complete(OpKind.Discover, null, status);
@@ -306,7 +322,9 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     private void Dispatch(BluetoothGattCharacteristic characteristic, byte[] value)
     {
         if (_disposed || characteristic.Service?.Uuid is not { } svc || characteristic.Uuid is not { } ch) return;
-        ValueChanged?.Invoke(AndroidBle.ToGuid(svc), AndroidBle.ToGuid(ch), value);
+        // Fil Binder : une exception levée par un abonné (décodeur, relais du proxy) ferait planter tout le processus.
+        try { ValueChanged?.Invoke(AndroidBle.ToGuid(svc), AndroidBle.ToGuid(ch), value); }
+        catch (Exception ex) { Log?.Invoke($"Traitement d'une notification en échec : {ex.Message}"); }
     }
 
     public ValueTask DisposeAsync()
@@ -320,7 +338,7 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
         // Disconnect() puis Close() : sans Close(), l'emplacement GATT fuit et les connexions suivantes échouent (statut 133).
         try { gatt?.Disconnect(); } catch { }
         try { gatt?.Close(); } catch { }
-        _infos.Clear();
+        lock (_infos) _infos.Clear();
         return ValueTask.CompletedTask;
     }
 }

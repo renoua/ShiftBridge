@@ -26,6 +26,24 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- À régler : problèmes détectés, chacun avec ce qu'il faut faire -->
+            <Border Style="{StaticResource Card}" Stroke="{StaticResource Warning}" IsVisible="{Binding HasProblems}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="{x:Static loc:Strings.Problems_Title}" Style="{StaticResource SectionTitle}" Margin="0" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Problems}" Spacing="10">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProblemItem">
+                                <VerticalStackLayout Spacing="4">
+                                    <Label Text="{Binding Text}" />
+                                    <Button Text="{Binding ActionText}" Command="{Binding Action}" CommandParameter="{Binding Parameter}"
+                                            HorizontalOptions="Start" IsVisible="{Binding HasAction}" />
+                                </VerticalStackLayout>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
             <!-- Prochaine étape (masquée quand tout est en place) -->
             <Border Style="{StaticResource Card}" Stroke="{StaticResource Accent}" IsVisible="{Binding HasNextStep}">
                 <VerticalStackLayout Spacing="8">

@@ -22,10 +22,15 @@ public sealed class TolerantEnumConverter<T> : JsonConverter<T> where T : struct
     /// <summary>Valeur rendue pour un nom inconnu : tous les bits à 1 (255 pour un byte, -1 pour un int), jamais définie ici.</summary>
     public static T Unknown { get; } = (T)Enum.ToObject(typeof(T), ulong.MaxValue);
 
+    /// <summary>Un <c>null</c> (fichier édité à la main : <c>"Actions": [null]</c>) arrive aussi ici, au lieu d'une exception.</summary>
+    public override bool HandleNull => true;
+
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         switch (reader.TokenType)
         {
+            case JsonTokenType.Null:
+                return Unknown;
             case JsonTokenType.String:
                 return Enum.TryParse<T>(reader.GetString(), ignoreCase: true, out var v) && Enum.IsDefined(v) ? v : Unknown;
             case JsonTokenType.Number:

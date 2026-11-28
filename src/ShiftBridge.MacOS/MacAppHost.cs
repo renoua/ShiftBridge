@@ -30,6 +30,8 @@ internal sealed class MacAppHost(Window owner, MacBlePlatform bluetooth) : IAppH
     public IAppUpdateChecker UpdateChecker { get; } = new MacReleaseChecker(CurrentVersion);
     public bool IsBluetoothOn => bluetooth.State is MacBluetoothState.Available or MacBluetoothState.Starting;
     public bool PromptForBluetoothOnAutomatically => false;
+    /// <summary>Barre des menus : icône, menu vitesse, superposition, fermeture qui cache la fenêtre (MacApp, DesktopShell).</summary>
+    public bool SupportsTray => true;
     public void RequestBluetoothOn() => OpenUrl("x-apple.systempreferences:com.apple.BluetoothSettings");
     public void OpenAppSettings() => OpenUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth");
     public void OpenLocalNetworkSettings() => OpenUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork");
@@ -69,6 +71,7 @@ internal sealed class MacAppHost(Window owner, MacBlePlatform bluetooth) : IAppH
 
     private Task<string?> ShowDialogAsync(string message, string? initial, string? acceptLabel = null)
     {
+        if (!owner.IsVisible) owner.Show(); // fenêtre cachée (barre des menus) : une boîte modale a besoin d'un parent affiché
         var dialog = new Window
         {
             Title = owner.Title,
@@ -87,8 +90,11 @@ internal sealed class MacAppHost(Window owner, MacBlePlatform bluetooth) : IAppH
             dialog.Opened += (_, _) => { input.Focus(); input.SelectAll(); };
         }
 
-        var cancel = new Button { Content = Strings.Buttons_Cancel, IsCancel = true };
-        var accept = new Button { Content = acceptLabel ?? Strings.State_Ok, IsDefault = true };
+        // Confirmation (pas de saisie) : « Annuler » est le bouton par défaut, Entrée ne déclenche jamais l'action par mégarde.
+        bool confirmation = initial is null;
+        var cancel = new Button { Content = Strings.Buttons_Cancel, IsCancel = true, IsDefault = confirmation };
+        var accept = new Button { Content = acceptLabel ?? Strings.State_Ok, IsDefault = !confirmation };
+        if (confirmation) dialog.Opened += (_, _) => cancel.Focus();
         cancel.Click += (_, _) => dialog.Close(null);
         accept.Click += (_, _) => dialog.Close(input?.Text ?? "");
         content.Children.Add(new StackPanel

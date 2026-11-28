@@ -46,7 +46,17 @@ public sealed class BonjourServiceDiscovery : IMdnsServiceDiscovery
         private NSNetService? _service;
 
         public void Advertise(string instanceName, string serviceType, ushort port, IDictionary<string, string> txt,
-            Action<string>? log = null) => OnMainAsync(() =>
+            Action<string>? log = null)
+        {
+            var publish = PublishAsync(instanceName, serviceType, port, txt, log);
+            // Attente bornée du fil principal : un fil principal occupé ne doit pas bloquer indéfiniment le démarrage d'un serveur
+            // (et un fil de fond bloqué en attente de lui). L'annonce se fera quand même, journalisée par Published.
+            if (Task.WaitAny([publish], TimeSpan.FromSeconds(5)) < 0) { log?.Invoke("Bonjour : annonce différée (fil principal occupé)"); return; }
+            publish.GetAwaiter().GetResult(); // erreur (TXT refusé…) remontée à l'appelant, qui la journalise
+        }
+
+        private Task<bool> PublishAsync(string instanceName, string serviceType, ushort port, IDictionary<string, string> txt,
+            Action<string>? log) => OnMainAsync(() =>
         {
             StopService();
             var service = new NSNetService(Domain, serviceType.TrimEnd('.') + ".", instanceName, port);
@@ -74,9 +84,10 @@ public sealed class BonjourServiceDiscovery : IMdnsServiceDiscovery
                 service.Dispose();
                 throw;
             }
-        }).GetAwaiter().GetResult();
+        });
 
-        public void Stop() => OnMainAsync(() => { StopService(); return true; }).GetAwaiter().GetResult();
+        /// <summary>Sans attente : la file principale exécute l'arrêt dans l'ordre, avant toute nouvelle annonce.</summary>
+        public void Stop() => _ = OnMainAsync(() => { StopService(); return true; });
 
         private void StopService()
         {

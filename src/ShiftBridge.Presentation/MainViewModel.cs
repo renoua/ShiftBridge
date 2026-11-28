@@ -57,7 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
         Actions = [.. ObcButtonCatalog.Assignable.Select(a => new ActionItem(a.Id, a.Category, a.Label))];
         BuildButtonRows();
 
-        _bridge.Log += m => OnUi(() => AppendLog(m));
+        _bridge.Log += EnqueueLog;
         // Rafraîchissements regroupés : une rafale d'événements (batterie, vitesses en répétition rapide) = un seul rafraîchissement.
         var devicesRefresh = new CoalescedRefresh(ui, RefreshDevices);
         var trainerRefresh = new CoalescedRefresh(ui, RefreshTrainer);
@@ -67,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
         _bridge.Inspector.DevicesChanged += inspectorRefresh.Request;
         _bridge.Inspector.CaptureChanged += inspectorRefresh.Request;
         _bridge.TransportsChanged += () => OnUi(RefreshTransportStatus);
-        _bridge.ActiveProfileChanged += () => OnUi(() => { RefreshProfiles(); RefreshSummaries(); });
+        _bridge.ActiveProfileChanged += () => OnUi(() => { RefreshProfiles(); RefreshSummaries(); SyncTrainerSettingsFromBridge(); });
         _bridge.GearChanged += () => OnUi(RefreshGear);
         _bridge.TrainerChanged += trainerRefresh.Request;
         // Annonces Bluetooth et mesures cardio : regroupées comme les appareils.
@@ -92,13 +92,21 @@ public sealed partial class MainViewModel : ObservableObject
         _overlayShowBar = _config.OverlayShowBar;
         _overlayFlash = _config.OverlayFlash;
         _overlayShowTelemetry = _config.OverlayShowTelemetry;
-        _riderWeightText = _config.RiderWeightKg.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        _bikeWeightText = _config.BikeWeightKg.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        InitUnits();
+        _riderWeightText = UnitFormat.WeightText(_config.RiderWeightKg, _units);
+        _bikeWeightText = UnitFormat.WeightText(_config.BikeWeightKg, _units);
         _gearCountValue = _bridge.Gear.GearCount;
         _gearCountText = Loc.Fmt(Strings.Trainer_GearCountValue, _bridge.Gear.GearCount);
         _chainringText = _bridge.Drivetrain.ChainringTeeth.ToString();
         _cogText = _bridge.Drivetrain.CogTeeth.ToString();
         _drivetrainInfo = Loc.Fmt(Strings.Drive_RealRatio, _bridge.Drivetrain.Ratio, _bridge.Drivetrain);
+        // Dernier trainer Wi-Fi trouvé par la recherche : proposé d'emblée avec son nom et ses attributs (sans nouvelle recherche).
+        if (_config.TrainerHost.Length > 0 && _config.TrainerWifiName.Length > 0)
+        {
+            var wifi = new DiscoveredTrainer(_config.TrainerWifiName, _config.TrainerHost, _config.TrainerPort, _config.TrainerTxt);
+            FoundTrainers.Add(wifi);
+            _selectedTrainer = wifi;
+        }
         // Dernier trainer Bluetooth utilisé : proposé d'emblée, sans nouvelle recherche.
         if (BleDeviceId.TryParseSavedAddress(_config.TrainerBleAddress, out var savedAddress))
         {
@@ -117,6 +125,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         _heartRateStatus = Strings.Hr_None;
         _bridge.PhysicalButtonChanged += (b, down) => OnUi(() => { if (_rowByButton.TryGetValue(b, out var r)) r.IsPressed = down; });
+        _bridge.ActionsTriggered += (key, actions) => OnUi(() => OnActionsTriggered(key, actions));
         _keyboardInputEnabled = _config.KeyboardInputEnabled;
         _gamepadInputEnabled = _config.GamepadInputEnabled;
         _suppressBoundKeys = _config.SuppressBoundKeys;
@@ -174,13 +183,19 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshAxsRows();
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task PairDeviceAsync(DeviceRowViewModel? row)
     {
         if (row is null) return;
-        await _bridge.PairAxsAsync(row.Device.Address);
+        bool ok = false;
+        await WithDeviceBusyAsync(row, async () => ok = await _bridge.PairAxsAsync(row.Device.Address));
         SaveConfig();
+        // Résultat dit à l'utilisateur (il était seulement dans le journal) : l'appairage change la clé du dérailleur.
+        DeviceMessage = ok ? Loc.Fmt(Strings.Axs_PairOk, row.Title) : Loc.Fmt(Strings.Axs_PairFailed, row.Title);
     }
+
+    /// <summary>Message ponctuel de la page Appareils (résultat d'un appairage…), effacé à la prochaine action.</summary>
+    [ObservableProperty] private string _deviceMessage = "";
 
     /// <summary>Code PIN (3 caractères) du groupe L-TWOO, lu à la prochaine connexion.</summary>
     [ObservableProperty] private string _ltwooPin = "";
@@ -280,18 +295,26 @@ public sealed partial class MainViewModel : ObservableObject
         ControllersState = connected.Count > 0 ? (lowBattery ? UiState.Warning : UiState.Ok) : locked ? UiState.Warning : _bridge.IsScanning ? UiState.Waiting : UiState.Off;
 
         // Touches : nombre de touches auxquelles une action est affectée
-        int assigned = _bridge.Profile.Bindings.Count;
-        ButtonsSummary = assigned == 0
-            ? Strings.Keys_None
+        // Seules les touches proposées comptent : les assignations par défaut de modèles jamais connectés (Play, Ride…) ne font
+        // pas croire à « 20 touches configurées » au premier lancement.
+        bool zwiftKnown;
+        lock (_config.SyncRoot) zwiftKnown = _config.KnownZwiftModels.Count > 0;
+        int assigned = _bridge.Profile.Bindings.Keys.Count(k => _rowByButton.ContainsKey(k) && (zwiftKnown || !k.IsZwift));
+        // Aucun modèle Zwift encore vu, mais des assignations par défaut prêtes : ni « aucune touche » ni avertissement.
+        bool zwiftDefaults = assigned == 0 && !zwiftKnown && _bridge.Profile.Bindings.Keys.Any(k => k.IsZwift && _rowByButton.ContainsKey(k));
+        ButtonsSummary = zwiftDefaults ? Strings.Keys_Defaults
+            : assigned == 0 ? Strings.Keys_None
             : Loc.Plural(assigned, Strings.Keys_Configured_One, Strings.Keys_Configured_Many);
-        ButtonsDetail = assigned == 0 ? Strings.Keys_ChooseAction : _host.IsTouch ? Strings.Keys_TapToEdit : Strings.Keys_ClickToEdit;
-        ButtonsState = assigned > 0 ? UiState.Ok : UiState.Warning;
+        ButtonsDetail = zwiftDefaults ? Strings.Keys_DefaultsHint
+            : assigned == 0 ? Strings.Keys_ChooseAction : _host.IsTouch ? Strings.Keys_TapToEdit : Strings.Keys_ClickToEdit;
+        ButtonsState = assigned > 0 || zwiftDefaults ? UiState.Ok : UiState.Warning;
 
         // Trainer
         string trainerName = UseBluetooth
             ? (SelectedBleTrainer?.Name ?? "")
             : (SelectedTrainer?.Name ?? TrainerHost);
         bool hasTrainer = !string.IsNullOrWhiteSpace(trainerName);
+        OnPropertyChanged(nameof(ProxyButtonText)); // « Activer » ou « Choisir un trainer » selon le choix courant
         if (_bridge.TrainerProxyActive)
         {
             bool recon = _bridge.TrainerLinkState == LinkState.Reconnecting;
@@ -351,6 +374,8 @@ public sealed partial class MainViewModel : ObservableObject
             SetNextStep("", "");
 
         UpdateTelemetryLoop(); // les mesures en direct suivent l'état du proxy
+        RefreshProblems();
+        RefreshOnboardingLinks();
     }
 
     /// <summary>Tuile Cardio de l'Accueil. Séparée de <see cref="RefreshSummaries"/> : le bpm change chaque seconde, le reste non.</summary>
@@ -463,13 +488,17 @@ public sealed partial class MainViewModel : ObservableObject
         SaveConfig();
         _updateCts.Cancel();
         // Boucles et temporisations de l'interface : plus rien ne doit être posté vers une interface qui se ferme.
-        foreach (var cts in new[] { _telemetryCts, _hrLoopCts, _weightsCts, _drivetrainCts, _gearSaveCts, _gearCountCts, _opacitySaveCts })
+        foreach (var cts in new[] { _telemetryCts, _hrLoopCts, _weightsCts, _drivetrainCts, _gearSaveCts, _gearCountCts, _opacitySaveCts,
+                     _pinCts, _logStatusCts, _profileTrainerCts, _lifetimeCts })
             cts?.Cancel();
         await _bridge.DisposeAsync();
         if (LogFileWriter.Default is { } log) await log.CloseAsync(TimeSpan.FromSeconds(1));
     }
 
     private int _stopped;
+
+    /// <summary>Annulé à l'arrêt : les temporisations ponctuelles (délai de capture d'une touche…) ne postent plus rien ensuite.</summary>
+    private readonly CancellationTokenSource _lifetimeCts = new();
 
     // ---------- Divers ----------
 
@@ -488,6 +517,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowBackButton));
         OnPropertyChanged(nameof(IsOnboarding));
         RefreshLogText();
+        StopButtonTestIfLeaving(value);
     }
 
     private void SaveConfig()

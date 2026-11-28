@@ -86,4 +86,7 @@ public interface IAppHost
 
     /// <summary>Relance l'application (après un import de réglages). Faux si l'hôte ne sait pas le faire : l'utilisateur relance lui-même.</summary>
     bool Restart() => false;
+
+    /// <summary>L'hôte sait se relancer lui-même (<see cref="Restart"/>) : un bouton « Redémarrer maintenant » est alors proposé.</summary>
+    bool CanRestart => false;
 }

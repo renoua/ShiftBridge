@@ -50,7 +50,10 @@ internal sealed class MacBleConnection(MacBlePlatform owner, CBPeripheral periph
         _pending?.Completion.TrySetException(error);
         _pending = null;
         _connected.TrySetException(error);
-        if (notify) Disconnected?.Invoke();
+        if (!notify) return;
+        // File CoreBluetooth : une exception d'un abonné ne doit pas en sortir (plantage du processus).
+        try { Disconnected?.Invoke(); }
+        catch (Exception ex) { Log?.Invoke($"Traitement de la déconnexion en échec : {ex.Message}"); }
     }
 
     public void Close(bool voluntary = true)
@@ -223,7 +226,10 @@ internal sealed class MacBleConnection(MacBlePlatform owner, CBPeripheral periph
         bool wasRead = Complete(Operation.Read, characteristic, error, value);
         // Reads and notifications use the same callback. Continue delivering values for subscribed attributes.
         if (error is null && (!wasRead || characteristic.IsNotifying) && characteristic.Service is { } service)
-            ValueChanged?.Invoke(MacBlePlatform.GattUuid(service.UUID), MacBlePlatform.GattUuid(characteristic.UUID), value);
+        {
+            try { ValueChanged?.Invoke(MacBlePlatform.GattUuid(service.UUID), MacBlePlatform.GattUuid(characteristic.UUID), value); }
+            catch (Exception ex) { Log?.Invoke($"Traitement d'une notification en échec : {ex.Message}"); }
+        }
     }
 
     public override void WroteCharacteristicValue(CBPeripheral remote, CBCharacteristic characteristic, NSError? error) =>

@@ -213,7 +213,7 @@
   <data name="Ble_Found_One" xml:space="preserve"><value>{0} Bluetooth trainer found. Select yours.</value></data>
   <data name="Ble_Found_Many" xml:space="preserve"><value>{0} Bluetooth trainers found. Select yours.</value></data>
   <data name="Wifi_Searching" xml:space="preserve"><value>Searching for trainers on the network…</value></data>
-  <data name="Wifi_NoneFound" xml:space="preserve"><value>No trainer found. It must be turned on and on the same Wi-Fi network; in advanced mode you can enter its IP address.</value></data>
+  <data name="Wifi_NoneFound" xml:space="preserve"><value>No trainer found. It must be turned on and on the same Wi-Fi network; otherwise, enter its IP address in the Advanced section below.</value></data>
   <data name="Wifi_Found_One" xml:space="preserve"><value>{0} trainer found. Select yours.</value></data>
   <data name="Wifi_Found_Many" xml:space="preserve"><value>{0} trainers found. Select yours.</value></data>
   <data name="Wifi_SearchFailed" xml:space="preserve"><value>Search failed: {0}</value></data>
@@ -364,8 +364,8 @@
   <data name="Ltwoo_PinHint" xml:space="preserve"><value>Applied the next time the groupset connects. A wrong code is reported in the Diagnostic log.</value></data>
   <data name="Inspect_NoName" xml:space="preserve"><value>(no name)</value></data>
   <data name="Inspect_Connecting" xml:space="preserve"><value>Inspector: connecting to {0}…</value></data>
-  <data name="Inspect_Tree" xml:space="preserve"><value>Inspector: {0}, {1} GATT service(s)</value></data>
-  <data name="Inspect_Listening" xml:space="preserve"><value>Inspector: listening to {0} characteristic(s). Press the buttons one at a time, then copy the log.</value></data>
+  <data name="Inspect_Tree" xml:space="preserve"><value>Inspector: {0}, GATT services: {1}</value></data>
+  <data name="Inspect_Listening" xml:space="preserve"><value>Inspector: characteristics listened to: {0}. Press the buttons one at a time, then copy the log.</value></data>
   <data name="Inspect_Lost" xml:space="preserve"><value>Inspector: {0} disconnected</value></data>
   <data name="Inspect_Stopped" xml:space="preserve"><value>Inspector: capture of {0} stopped</value></data>
   <data name="Inspect_Failed" xml:space="preserve"><value>Inspector: {0} failed ({1})</value></data>
@@ -413,7 +413,7 @@
   <data name="Err_DirConTimeout" xml:space="preserve"><value>DirCon {0}: no response within {1:0} s</value></data>
   <data name="Err_DirConLost" xml:space="preserve"><value>DirCon connection lost.</value></data>
   <data name="Err_TrainerNotConnected" xml:space="preserve"><value>Trainer not connected (reconnecting).</value></data>
-  <data name="Err_NoPeripheralRole" xml:space="preserve"><value>This Bluetooth adapter cannot act as a peripheral: use OBC network.</value></data>
+  <data name="Err_NoPeripheralRole" xml:space="preserve"><value>This Bluetooth adapter cannot act as a peripheral: turn on the "Wi-Fi / local network" output instead (Application page).</value></data>
   <data name="Err_ObcServiceRefused" xml:space="preserve"><value>OBC service creation refused ({0})</value></data>
   <data name="Err_CharRefused" xml:space="preserve"><value>Characteristic {0} refused ({1})</value></data>
   <data name="Err_BleDeviceNotFound" xml:space="preserve"><value>BLE device not found.</value></data>
@@ -434,7 +434,7 @@
   <data name="Err_ConnectStatus" xml:space="preserve"><value>Connection failed (status {0}).</value></data>
   <data name="Err_LinkLost" xml:space="preserve"><value>Link lost.</value></data>
   <data name="Op_NegotiateMtu" xml:space="preserve"><value>MTU negotiation</value></data>
-  <data name="Err_NoPeripheralRoleAndroid" xml:space="preserve"><value>This device cannot act as a Bluetooth peripheral: use OBC network.</value></data>
+  <data name="Err_NoPeripheralRoleAndroid" xml:space="preserve"><value>This device cannot act as a Bluetooth peripheral: turn on the "Wi-Fi / local network" output instead (Application page).</value></data>
   <data name="Err_GattServerRefused" xml:space="preserve"><value>Android refused to open the GATT server.</value></data>
   <data name="Err_ServiceCreateRefused" xml:space="preserve"><value>Creation of service {0} refused.</value></data>
   <data name="Err_ServiceCreateTimeout" xml:space="preserve"><value>Timed out: creating service {0}.</value></data>
@@ -457,7 +457,7 @@
   <data name="Op_GattServicesUnavailable" xml:space="preserve"><value>GATT services unavailable</value></data>
   <data name="Op_ReadRefused" xml:space="preserve"><value>Read refused</value></data>
   <data name="Op_WriteRefused" xml:space="preserve"><value>Write refused</value></data>
-  <data name="Main_Subtitle" xml:space="preserve"><value>Zwift controllers → OpenBikeControl</value></data>
+  <data name="Main_Subtitle" xml:space="preserve"><value>Your controllers and trainer, linked to your training app</value></data>
   <data name="Nav_Home" xml:space="preserve"><value>Home</value></data>
   <data name="Nav_Controllers" xml:space="preserve"><value>Devices</value></data>
   <data name="Nav_Buttons" xml:space="preserve"><value>Buttons</value></data>
@@ -485,7 +485,7 @@
   <data name="Devices_AutoReconnect" xml:space="preserve"><value>Reconnect controllers automatically</value></data>
   <data name="Devices_Vibration" xml:space="preserve"><value>Controller vibration (gear changes, app feedback)</value></data>
   <data name="Devices_LocalTitle" xml:space="preserve"><value>Keyboard and game controllers</value></data>
-  <data name="Devices_LocalIntro" xml:space="preserve"><value>You can also use a keyboard, a remote or a game controller (Xbox, joystick) to shift gears. Assign the buttons in the Buttons tab.</value></data>
+  <data name="Devices_LocalIntro" xml:space="preserve"><value>You can also use a keyboard, a remote or a game controller (Xbox, joystick) to shift gears. Assign the buttons on the Buttons page.</value></data>
   <data name="Devices_UseKeyboard" xml:space="preserve"><value>Use the keyboard and HID remotes</value></data>
   <data name="Devices_SuppressKeys" xml:space="preserve"><value>Swallow assigned keys (they won't reach the foreground app)</value></data>
   <data name="Devices_UseGamepads" xml:space="preserve"><value>Use game controllers (Xbox, joysticks)</value></data>
@@ -501,7 +501,7 @@
   <data name="Apps_AtLeastOne" xml:space="preserve"><value>Enable at least one option. Zwift does not use this mode: keep your controllers paired directly with Zwift.</value></data>
   <data name="Apps_DirCon" xml:space="preserve"><value>DirCon (TrainingPeaks Virtual over the network)</value></data>
   <data name="Apps_TestTitle" xml:space="preserve"><value>Test without a controller</value></data>
-  <data name="Apps_TestBody" xml:space="preserve"><value>Sends a “shift” press to the connected application, to check that it reacts.</value></data>
+  <data name="Apps_TestBody" xml:space="preserve"><value>Sends a “gear” press as a controller button would: to the connected app, or to the trainer when virtual shifting is on. Available once an app is connected.</value></data>
   <data name="Buttons_Add" xml:space="preserve"><value>Add a button</value></data>
   <data name="Buttons_AddTip" xml:space="preserve"><value>Assigns a key from the keyboard, a remote or a game controller</value></data>
   <data name="Buttons_Reset" xml:space="preserve"><value>Reset</value></data>
@@ -577,7 +577,7 @@
   <data name="Tray_Quit" xml:space="preserve"><value>Quit</value></data>
   <data name="App_StartWithWindows" xml:space="preserve"><value>Start ShiftBridge with Windows</value></data>
   <data name="App_StartMinimized" xml:space="preserve"><value>Start minimized</value></data>
-  <data name="App_MinimizeToTray" xml:space="preserve"><value>Minimize to the notification area</value></data>
+  <data name="App_MinimizeToTray" xml:space="preserve"><value>Hide the window when minimized (the icon stays in the notification area)</value></data>
   <data name="State_Ok" xml:space="preserve"><value>OK</value></data>
   <data name="State_Waiting" xml:space="preserve"><value>Waiting</value></data>
   <data name="State_Warning" xml:space="preserve"><value>Warning</value></data>
@@ -704,8 +704,81 @@
   <data name="Onb_TrainerTitle" xml:space="preserve"><value>Your smart trainer</value></data>
   <data name="Onb_TrainerBody" xml:space="preserve"><value>Choose your trainer, over Wi-Fi (DirCon) or Bluetooth: ShiftBridge sits between it and your app to apply the virtual gears. No trainer at hand? Skip this step.</value></data>
   <data name="Onb_AppTitle" xml:space="preserve"><value>Your training app</value></data>
-  <data name="Onb_AppBody" xml:space="preserve"><value>In your app (TrainingPeaks Virtual, Les jeux du cycle…), choose “ShiftBridge Trainer” as the trainer and “{0}” as the controller. The indicator below turns green as soon as it connects.</value></data>
+  <data name="Onb_AppBody" xml:space="preserve"><value>In your app (TrainingPeaks Virtual, Les jeux du cycle…), choose “ShiftBridge Trainer” as the trainer and “{0}” as the controller. Each indicator below turns green as soon as the app uses it.</value></data>
   <data name="Onb_DoneTitle" xml:space="preserve"><value>Summary</value></data>
-  <data name="Onb_DoneBody" xml:space="preserve"><value>You can change all of this at any time from the Devices, Trainer and App pages. The assistant can be run again from Settings.</value></data>
+  <data name="Onb_DoneBody" xml:space="preserve"><value>You can change all of this at any time from the Devices, Trainer and Application pages. The assistant can be run again from Settings.</value></data>
   <data name="Settings_OpenOnboarding" xml:space="preserve"><value>Run the setup assistant again</value></data>
+  <data name="Err_MeasureNative" xml:space="preserve"><value>Measurement unavailable in native Zwift mode: the trainer may report its virtual speed. Turn off native mode (Advanced section) for the duration of the measurement.</value></data>
+  <data name="Ble_WaitingBluetooth" xml:space="preserve"><value>Waiting for Bluetooth: resumes as soon as it is turned back on.</value></data>
+  <data name="Notif_ReopenTitle" xml:space="preserve"><value>ShiftBridge stopped in the background</value></data>
+  <data name="Notif_ReopenText" xml:space="preserve"><value>Android did not let it restart on its own. Tap to reopen it.</value></data>
+  <data name="Perm_LocationOff" xml:space="preserve"><value>Location is turned off: up to Android 11, Android finds no Bluetooth device without it. Turn on Location in the quick settings.</value></data>
+  <data name="Profile_TrainerTitle" xml:space="preserve"><value>Trainer for this app</value></data>
+  <data name="Profile_TrainerOwn" xml:space="preserve"><value>Trainer settings specific to this app</value></data>
+  <data name="Profile_TrainerOwnTip" xml:space="preserve"><value>While this app is connected, these settings replace those of the Trainer page (gear count, drivetrain, who handles gears). They come back when it disconnects.</value></data>
+  <data name="Trainer_ProfileSettings" xml:space="preserve"><value>Settings of the “{0}” app profile in use: changes made here apply to that profile (Buttons page).</value></data>
+  <data name="Buttons_TestMode" xml:space="preserve"><value>Test mode (nothing is sent to the app)</value></data>
+  <data name="Buttons_TestModeTip" xml:space="preserve"><value>Press a button: the action it triggers appears next to it. Nothing reaches the training app and the gear does not change. Test mode turns off when you leave this page.</value></data>
+  <data name="Buttons_TestModeOn" xml:space="preserve"><value>Test mode: button presses are shown here but not sent to the app.</value></data>
+  <data name="Buttons_Triggered" xml:space="preserve"><value>→ {0}</value></data>
+  <data name="Buttons_NoActionTriggered" xml:space="preserve"><value>→ no action assigned</value></data>
+  <data name="Units_Label" xml:space="preserve"><value>Units</value></data>
+  <data name="Units_Auto" xml:space="preserve"><value>Automatic (system region)</value></data>
+  <data name="Units_Metric" xml:space="preserve"><value>Metric (km/h, kg)</value></data>
+  <data name="Units_Imperial" xml:space="preserve"><value>Imperial (mph, lb)</value></data>
+  <data name="Units_Tip" xml:space="preserve"><value>Speed in the overlay, rider and bike weights, distance per pedal stroke next to the gear ratio (metres, or gear inches in imperial).</value></data>
+  <data name="Trainer_RiderWeightIn" xml:space="preserve"><value>Rider weight ({0})</value></data>
+  <data name="Trainer_BikeWeightIn" xml:space="preserve"><value>Bike weight ({0})</value></data>
+  <data name="Trainer_WeightsRangeLb" xml:space="preserve"><value>Rider: 66 to 440 lb; bike: 7 to 66 lb. The previous values are kept.</value></data>
+  <data name="Report_Copy" xml:space="preserve"><value>Copy the diagnostic report</value></data>
+  <data name="Report_CopyTip" xml:space="preserve"><value>Copies the state of everything (version, system, outputs, controllers with firmware and battery, trainer and compatibility, settings) followed by the end of the log: paste it into a GitHub issue. No pairing key is included.</value></data>
+  <data name="Report_Save" xml:space="preserve"><value>Save the log…</value></data>
+  <data name="Report_Copied" xml:space="preserve"><value>Report copied: paste it into your bug report.</value></data>
+  <data name="Report_Saved" xml:space="preserve"><value>Log saved.</value></data>
+  <data name="Report_SaveFailed" xml:space="preserve"><value>Could not save the log: {0}</value></data>
+  <data name="Problems_Title" xml:space="preserve"><value>To check</value></data>
+  <data name="Problem_Locked" xml:space="preserve"><value>{0} is locked (Click v2 / Ride v2): open the Zwift app, connect the controller for 10 to 30 s, close Zwift completely, then come back.</value></data>
+  <data name="Problem_LowBattery" xml:space="preserve"><value>Low battery: {0} ({1} %).</value></data>
+  <data name="Problem_NoControl" xml:space="preserve"><value>The trainer accepts no resistance command (neither FTMS nor FE-C): gears go to the app instead.</value></data>
+  <data name="Problem_NoTrainerApp" xml:space="preserve"><value>Virtual shifting is on but no app uses “ShiftBridge Trainer” yet.</value></data>
+  <data name="Problem_NoPeripheral" xml:space="preserve"><value>This Bluetooth adapter cannot be seen by the app and no other output is on: turn on “Wi-Fi / local network”.</value></data>
+  <data name="Problem_NoNetwork" xml:space="preserve"><value>No local network: the Wi-Fi outputs and the Wi-Fi trainer cannot work.</value></data>
+  <data name="Problem_OpenDevices" xml:space="preserve"><value>Devices</value></data>
+  <data name="Problem_OpenTrainer" xml:space="preserve"><value>See the checklist</value></data>
+  <data name="Problem_OpenApps" xml:space="preserve"><value>Application page</value></data>
+  <data name="Problem_OpenWifi" xml:space="preserve"><value>Wi-Fi settings</value></data>
+  <data name="Checklist_Title" xml:space="preserve"><value>No app is using “ShiftBridge Trainer” yet</value></data>
+  <data name="Checklist_1" xml:space="preserve"><value>In the training app, choose “ShiftBridge Trainer” as the trainer (power, cadence and controllable trainer), not your trainer under its own name.</value></data>
+  <data name="Checklist_2" xml:space="preserve"><value>Turn off the virtual shifting of the training app: ShiftBridge applies the gears itself.</value></data>
+  <data name="Checklist_3" xml:space="preserve"><value>Close the trainer manufacturer's app (Wahoo, Tacx, Elite…) and do not pair the trainer in the system settings: it accepts only one connection.</value></data>
+  <data name="Onb_LinkController" xml:space="preserve"><value>Controller: received by the app</value></data>
+  <data name="Onb_LinkControllerWaiting" xml:space="preserve"><value>Controller: waiting for the app</value></data>
+  <data name="Onb_LinkTrainer" xml:space="preserve"><value>“ShiftBridge Trainer”: used by the app</value></data>
+  <data name="Onb_LinkTrainerWaiting" xml:space="preserve"><value>“ShiftBridge Trainer”: waiting for the app</value></data>
+  <data name="Onb_LinkTrainerOff" xml:space="preserve"><value>“ShiftBridge Trainer”: not started (no trainer chosen)</value></data>
+  <data name="Axs_PairOk" xml:space="preserve"><value>{0}: pairing done. The SRAM app will have to reconnect to the derailleur.</value></data>
+  <data name="Axs_PairFailed" xml:space="preserve"><value>{0}: pairing failed. Hold the AXS button of the derailleur until it flashes, then try again.</value></data>
+  <data name="Profile_Mismatch" xml:space="preserve"><value>You are editing “{0}”, but ShiftBridge is using “{1}”: changes take effect when “{0}” is in use.</value></data>
+  <data name="Lang_RestartNow" xml:space="preserve"><value>Restart now</value></data>
+  <data name="Proxy_ChooseTrainer" xml:space="preserve"><value>Choose a trainer</value></data>
+  <data name="Settings_ShowNextStep" xml:space="preserve"><value>Show the “next step” banner on Home</value></data>
+  <data name="Onb_SearchControllers" xml:space="preserve"><value>Search for controllers</value></data>
+  <data name="Ltwoo_PinRejected" xml:space="preserve"><value>PIN code refused: fix it in Settings</value></data>
+  <data name="Err_TrainerUnreachable" xml:space="preserve"><value>the trainer does not answer at this address. Check that it is on, on the same Wi-Fi network, and that no other app is connected to it.</value></data>
+  <data name="Err_TrainerTimeout" xml:space="preserve"><value>no answer from the trainer. Move it closer, wake it up by pedalling, then try again.</value></data>
+  <data name="Err_HrTimeout" xml:space="preserve"><value>no answer from the sensor. Wake it up (strap moistened and worn, or watch in broadcast mode), then try again.</value></data>
+  <data name="Err_BtPermission" xml:space="preserve"><value>Bluetooth permission denied. Allow it in the system settings, then try again.</value></data>
+  <data name="Overlay_Ftms" xml:space="preserve"><value>ShiftBridge</value></data>
+  <data name="Proto_Ftms" xml:space="preserve"><value>virtual gears possible</value></data>
+  <data name="Signal_Strong" xml:space="preserve"><value>strong signal</value></data>
+  <data name="Signal_Medium" xml:space="preserve"><value>medium signal</value></data>
+  <data name="Signal_Weak" xml:space="preserve"><value>weak signal</value></data>
+  <data name="A11y_Expanded" xml:space="preserve"><value>expanded</value></data>
+  <data name="A11y_Collapsed" xml:space="preserve"><value>collapsed</value></data>
+  <data name="Mac_StartAtLogin" xml:space="preserve"><value>Open ShiftBridge at login</value></data>
+  <data name="Mac_CloseHides" xml:space="preserve"><value>Closing the window hides it: ShiftBridge keeps running in the menu bar</value></data>
+  <data name="Mac_StartHidden" xml:space="preserve"><value>Start without showing the window (icon in the menu bar)</value></data>
+  <data name="Mac_LoginItemFailed" xml:space="preserve"><value>Login item not registered: {0}. Add ShiftBridge in System Settings → General → Login Items.</value></data>
+  <data name="Keys_Defaults" xml:space="preserve"><value>Default assignments</value></data>
+  <data name="Keys_DefaultsHint" xml:space="preserve"><value>Ready for your Zwift controllers</value></data>
 </root>

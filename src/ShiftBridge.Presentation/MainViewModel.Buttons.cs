@@ -10,6 +10,7 @@ using ShiftBridge.Core.Localization;
 using ShiftBridge.Core.Mapping;
 using ShiftBridge.Core.Obc;
 using ShiftBridge.Core.Trainer;
+using ShiftBridge.Core.Zwift;
 using ShiftBridge.Platform;
 using ShiftBridge.Platform.Ble;
 using ShiftBridge.Platform.Controllers;
@@ -53,20 +54,69 @@ public sealed partial class MainViewModel
 
     private void BuildButtonRows()
     {
-        foreach (var (b, group, label, tip) in ButtonLayout)
-        {
-            ButtonKey key = b;
-            var row = new ButtonRowViewModel(key, Loc.Get(group), Loc.Get(label), tip is null ? null : Loc.Get(tip), Actions,
-                ItemFor(key), OnRowChanged, RepeatFor(key), TargetFor(key), StepsFor(key));
-            _rowByButton[key] = row;
-            ButtonRows.Add(row);
-        }
+        SyncZwiftRows(rebuild: false);
         // Touches clavier / manette / joystick déjà assignées dans le profil.
         if (HasLocalInput)
             foreach (var key in _editProfile.Bindings.Keys.Where(k => k.IsLocalInput).OrderBy(k => k.Id, StringComparer.Ordinal))
                 AddLocalRow(key, rebuild: false);
         AddControllerRows(); // appelle RebuildButtonGroups si besoin
         RebuildButtonGroups();
+    }
+
+    // ---- Manettes Zwift : seules les touches des modèles déjà vus sont proposées ----
+    // Un propriétaire de Click ou de télécommande voyait une vingtaine de lignes Play / Ride qui ne réagissent jamais. Tant
+    // qu'aucun modèle Zwift n'a été vu (première utilisation, ancienne configuration), toutes restent proposées.
+
+    private readonly HashSet<PhysicalButton> _shownZwift = [];
+
+    /// <summary>La touche existe sur au moins un des modèles Zwift déjà connectés (tous, si aucun ne l'a encore été).</summary>
+    private static bool ZwiftButtonApplies(PhysicalButton b, IReadOnlyCollection<ZwiftModel> seen)
+    {
+        if (seen.Count == 0) return true;
+        bool play = seen.Contains(ZwiftModel.Play), ride = seen.Contains(ZwiftModel.Ride), clickV2 = seen.Contains(ZwiftModel.ClickV2);
+        return b switch
+        {
+            PhysicalButton.ClickPlus or PhysicalButton.ClickMinus => seen.Contains(ZwiftModel.Click),
+            // Bouton latéral du Play, vitesse + / − du Ride et du Click v2.
+            PhysicalButton.RightShiftUp or PhysicalButton.LeftShiftDown => play || ride || clickV2,
+            PhysicalButton.RightShiftDown or PhysicalButton.LeftShiftUp => ride || clickV2,
+            _ => play || ride,
+        };
+    }
+
+    /// <summary>
+    /// Ajoute, à leur place dans la disposition, les lignes Zwift devenues utiles (nouveau modèle connecté) et retire celles qui
+    /// ne le sont plus (premier modèle connecté : les autres disparaissent). Les assignations du profil ne sont pas touchées.
+    /// Vrai si la liste a changé.
+    /// </summary>
+    private bool SyncZwiftRows(bool rebuild = true)
+    {
+        List<ZwiftModel> seen;
+        lock (_config.SyncRoot) seen = [.. _config.KnownZwiftModels];
+        bool added = false;
+        foreach (var (b, _, _, _) in ButtonLayout)
+        {
+            if (!_shownZwift.Contains(b) || ZwiftButtonApplies(b, seen)) continue;
+            if (_rowByButton.TryGetValue(b, out var stale)) RemoveRow(stale, rebuild: false);
+            _shownZwift.Remove(b);
+            added = true;
+        }
+        int index = 0; // position dans ButtonRows : les lignes Zwift sont en tête, dans l'ordre de ButtonLayout
+        foreach (var (b, group, label, tip) in ButtonLayout)
+        {
+            if (_shownZwift.Contains(b)) { index++; continue; }
+            if (!ZwiftButtonApplies(b, seen)) continue;
+            ButtonKey key = b;
+            var row = new ButtonRowViewModel(key, Loc.Get(group), Loc.Get(label), tip is null ? null : Loc.Get(tip), Actions,
+                ItemFor(key), OnRowChanged, RepeatFor(key), TargetFor(key), StepsFor(key));
+            _rowByButton[key] = row;
+            ButtonRows.Insert(Math.Min(index, ButtonRows.Count), row);
+            _shownZwift.Add(b);
+            index++;
+            added = true;
+        }
+        if (added && rebuild) RebuildButtonGroups();
+        return added;
     }
 
     private void RebuildButtonGroups() =>
@@ -215,18 +265,40 @@ public sealed partial class MainViewModel
     [ObservableProperty] private bool _canDeleteProfile;
     private bool _profileRefreshing;
 
+    /// <summary>
+    /// L'utilisateur a choisi lui-même le profil à modifier : l'éditeur ne suit plus le profil actif. Tant qu'il ne l'a pas fait
+    /// (ou s'il revient au profil utilisé), l'éditeur suit le profil actif : avant, on modifiait « Par défaut » pendant que le
+    /// profil de l'appli connectée s'appliquait, sans effet visible.
+    /// </summary>
+    private bool _profileChosenByUser;
+
+    /// <summary>Le profil modifié n'est pas celui que ShiftBridge utilise : avertissement de la page Touches.</summary>
+    [ObservableProperty] private string _profileMismatchText = "";
+    [ObservableProperty] private bool _hasProfileMismatch;
+
     partial void OnSelectedProfileOptionChanged(ProfileOption? value)
     {
         if (_profileRefreshing || value is null || value.Key == _editKey) return;
+        _profileChosenByUser = value.Key != _bridge.ActiveProfileKey;
         _editKey = value.Key;
         _editProfile = _bridge.GetProfile(_editKey);
         CanDeleteProfile = _editKey.Length > 0;
         ReloadRows();
+        LoadProfileTrainer();
     }
 
     private void RefreshProfiles()
     {
         var apps = _bridge.AppProfiles;
+        string activeKey = _bridge.ActiveProfileKey;
+        // L'éditeur suit le profil actif (connexion ou départ d'une appli) tant que l'utilisateur n'en a pas choisi un autre.
+        if (!_profileChosenByUser && _editKey != activeKey)
+        {
+            _editKey = activeKey;
+            _editProfile = _bridge.GetProfile(_editKey);
+            ReloadRows();
+            LoadProfileTrainer();
+        }
         _profileRefreshing = true;
         try
         {
@@ -235,6 +307,7 @@ public sealed partial class MainViewModel
                 _editKey = ""; // le profil modifié a disparu : retour au profil par défaut
                 _editProfile = _bridge.DefaultProfile;
                 ReloadRows();
+                LoadProfileTrainer();
             }
             // Sur place : la liste déroulante garde sa sélection (elle était vidée à chaque changement de profil actif).
             List<ProfileOption> options = [new ProfileOption("", Strings.Profile_Default)];
@@ -247,7 +320,11 @@ public sealed partial class MainViewModel
         finally { _profileRefreshing = false; }
 
         string active = _bridge.ActiveProfileKey;
-        ActiveProfileText = Loc.Fmt(Strings.Profile_Active, active.Length > 0 && apps.TryGetValue(active, out var current) ? current.Name : Strings.Profile_Default);
+        string activeName = active.Length > 0 && apps.TryGetValue(active, out var current) ? current.Name : Strings.Profile_Default;
+        ActiveProfileText = Loc.Fmt(Strings.Profile_Active, activeName);
+        string editedName = _editKey.Length > 0 && apps.TryGetValue(_editKey, out var edited) ? edited.Name : Strings.Profile_Default;
+        HasProfileMismatch = _editKey != active;
+        ProfileMismatchText = HasProfileMismatch ? Loc.Fmt(Strings.Profile_Mismatch, editedName, activeName) : "";
         string connected = _bridge.ConnectedAppId;
         CanCreateAppProfile = connected.Length > 0 && !apps.ContainsKey(_bridge.ConnectedAppKey);
         CreateAppProfileText = Loc.Fmt(Strings.Profile_Create, connected);
@@ -258,9 +335,11 @@ public sealed partial class MainViewModel
     private void CreateAppProfile()
     {
         if (_bridge.CreateAppProfile(_bridge.ConnectedAppId) is not { } key) return;
+        _profileChosenByUser = false; // le profil créé est celui de l'appli connectée : il devient actif
         _editKey = key;
         _editProfile = _bridge.GetProfile(key);
         ReloadRows();
+        LoadProfileTrainer();
         SaveConfig();
         RefreshProfiles();
         RefreshSummaries();
@@ -272,9 +351,11 @@ public sealed partial class MainViewModel
         if (_editKey.Length == 0) return;
         if (!await _host.ConfirmAsync(Strings.Profile_ConfirmDelete, Strings.Confirm_Delete)) return;
         string key = _editKey;
+        _profileChosenByUser = false;
         _editKey = "";
         _editProfile = _bridge.DefaultProfile;
         ReloadRows();
+        LoadProfileTrainer();
         _bridge.RemoveAppProfile(key);
         SaveConfig();
         RefreshProfiles();
@@ -360,10 +441,11 @@ public sealed partial class MainViewModel
 
         // Filet de sécurité : le clavier étant avalé pendant la capture, on ne reste jamais bloqué plus de 15 s.
         int token = ++_captureToken;
-        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => OnUi(() =>
+        _ = Task.Delay(TimeSpan.FromSeconds(15), _lifetimeCts.Token).ContinueWith(t =>
         {
-            if (IsCapturing && token == _captureToken) { CancelCapture(); InputCaptureStatus = Strings.Capture_Timeout; }
-        }));
+            if (t.IsCanceled) return; // application en cours d'arrêt
+            OnUi(() => { if (IsCapturing && token == _captureToken) { CancelCapture(); InputCaptureStatus = Strings.Capture_Timeout; } });
+        }, TaskScheduler.Default);
     }
 
     [RelayCommand]

@@ -70,30 +70,36 @@ public partial class MainWindow : Window
 
     private TrayIcon? _tray;
 
-    /// <summary>L'icône de la zone de notification n'existe que si « Réduire dans la zone de notification » est cochée.</summary>
+    /// <summary>
+    /// L'icône de la zone de notification est toujours là (vitesse dans l'info-bulle, menu vitesse + / −, virtual shifting,
+    /// superposition) : avant, ces raccourcis n'existaient qu'avec « Réduire dans la zone de notification » cochée. Cette case
+    /// ne règle plus que le comportement de la réduction (cacher la fenêtre au lieu de la mettre dans la barre des tâches).
+    /// </summary>
     private void SyncTray()
     {
-        if (_vm.MinimizeToTray)
+        if (_tray is null)
         {
-            if (_tray is not null) return;
             _tray = new TrayIcon(_vm);
             _tray.OpenRequested += RestoreFromTray;
             _tray.QuitRequested += () => Dispatcher.Invoke(Close);
         }
-        else if (_tray is { } t)
-        {
-            _tray = null;
-            t.Dispose();
-            if (!IsVisible) RestoreFromTray(); // case décochée alors que la fenêtre est cachée : on ne la perd pas
-        }
+        if (!_vm.MinimizeToTray && !IsVisible && !_closing) RestoreFromTray(); // case décochée alors que la fenêtre est cachée
     }
 
-    private void RestoreFromTray() => Dispatcher.Invoke(() =>
+    private void RestoreFromTray() => Dispatcher.Invoke(BringToFront);
+
+    /// <summary>Montre la fenêtre, restaurée et au premier plan (icône de notification, ou ShiftBridge relancé une seconde fois).</summary>
+    public void BringToFront()
     {
+        if (_closing) return;
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-    });
+        // Activate seul ne passe pas toujours devant la fenêtre active d'une autre appli : bascule Topmost brève.
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
 
     /// <summary>Réduire cache la fenêtre dans la zone de notification (la croix, elle, ferme toujours l'application).</summary>
     protected override void OnStateChanged(EventArgs e)

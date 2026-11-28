@@ -99,6 +99,14 @@ public sealed class BleButtonController : IController
     public ControllerState State { get; private set; } = ControllerState.Disconnected;
     public int? BatteryPercent { get; private set; }
     public string? FirmwareVersion { get; private set; }
+    public string? Problem { get; private set; }
+
+    private void SetProblem(string? problem)
+    {
+        if (Problem == problem) return;
+        Problem = problem;
+        try { InfoChanged?.Invoke(); } catch { }
+    }
     public bool CanVibrate => false;
 
     public event Action<ControllerState>? StateChanged;
@@ -109,11 +117,17 @@ public sealed class BleButtonController : IController
     public event Action<string>? Frame;
     public event Action<string>? Log;
 
+    public bool IsRunning => _runTask is { IsCompleted: false };
+
     public void Start()
     {
         if (_runTask is { IsCompleted: false }) return;
+        _cts?.Dispose(); // boucle précédente terminée : son jeton ne sert plus
         _cts = new CancellationTokenSource();
         _runTask = RunAsync(_cts.Token);
+        // Fin de la boucle (coupure sans reconnexion automatique) : la liste des appareils doit proposer « Connecter ».
+        _ = _runTask.ContinueWith(_ => { try { InfoChanged?.Invoke(); } catch { } }, CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     public async Task StopAsync()
@@ -296,9 +310,11 @@ public sealed class BleButtonController : IController
             Interlocked.Increment(ref _consecutiveDecodeErrors);
             // Une même erreur (p. ex. mauvais code PIN, répétée à chaque interrogation) n'est journalisée qu'une fois.
             if (_lastDecodeError != ex.Message) { _lastDecodeError = ex.Message; Log?.Invoke($"{Info.Name} : {ex.Message} ({Convert.ToHexString(data)})"); }
+            if (ex is ShiftBridge.Core.Controllers.Decoders.LtwooPinRejectedException) SetProblem(Strings.Ltwoo_PinRejected);
             return;
         }
         Interlocked.Exchange(ref _consecutiveDecodeErrors, 0);
+        if (Problem is not null && frame is not null) SetProblem(null);
 
         if (frame is null)
         {
@@ -390,8 +406,10 @@ public sealed class BleButtonController : IController
 
     private async Task CleanupAsync()
     {
-        try { _linkCts?.Cancel(); } catch { /* déjà libéré */ }
-        _linkCts = null;
+        // Annulé PUIS libéré : un jeton lié non libéré reste inscrit sur celui de la manette jusqu'à sa destruction.
+        var link = Interlocked.Exchange(ref _linkCts, null);
+        try { link?.Cancel(); } catch { /* déjà libéré */ }
+        link?.Dispose();
         (_decoder as IDeferredDecoder)?.Dispose();
         var c = _connection;
         _connection = null;
