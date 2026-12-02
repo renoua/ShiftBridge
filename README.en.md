@@ -35,7 +35,7 @@ Latest version on the [Releases](https://github.com/renoua/ShiftBridge/releases)
 
 A setup assistant does all this on first launch. If something goes wrong: [Troubleshooting](docs/guide/en/troubleshooting.md).
 
-## Project status (v0.27.3)
+## Project status (v0.27.4)
 
 > **Tested with limited hardware.** ShiftBridge has been tried by its author on a small number of controllers, devices and apps. Other models, trainers, firmwares or apps may behave differently: treat it as a **beta**. Feedback is welcome (**Settings** → diagnostic log, then a [GitHub issue](https://github.com/renoua/ShiftBridge/issues)). In the table, "to validate on real hardware" means "not yet confirmed on a wide range of hardware".
 
