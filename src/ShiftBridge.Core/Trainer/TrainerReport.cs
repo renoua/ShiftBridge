@@ -49,7 +49,7 @@ public static class TrainerReport
             sb.AppendLine().Append(c switch
             {
                 TrainerControl.Ftms => "  Pilotage : FTMS",
-                TrainerControl.FeC => "  Pilotage : FE-C sur Bluetooth (pas de FTMS) : la pente des pages 0x33 est réécrite",
+                TrainerControl.FeC => "  Pilotage : FE-C sur Bluetooth (pas de FTMS) : un service FTMS de synthèse est présenté à l'appli (traduit en FE-C)",
                 _ => "  Pilotage : AUCUN (ni FTMS ni FE-C) : le trainer ne fournit que des mesures, virtual shifting impossible",
             });
         return sb.ToString();

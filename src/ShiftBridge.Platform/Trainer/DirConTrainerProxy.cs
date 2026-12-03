@@ -54,8 +54,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     private byte[]? _fecAppTrack;
     private byte _fecLastTarget;            // dernière page de mode (0x30, 0x31 ou 0x33) envoyée par l'appli
     private byte[]? _fecUserConfig;         // page 0x37 : rejouée après une reconnexion
+    private byte[]? _fecModeMessage;        // dernier message de mode : rejoué après une reconnexion
     private double _fecCw = FecCodec.DefaultCw;
     private int? _fecCadence;
+    private long _lastSpeedTick;
     private readonly SemaphoreSlim _fecWriteGate = new(1, 1); // une écriture FE-C à la fois (appli et proxy)
 
     /// <summary>Protocole de pilotage du trainer, connu après <see cref="StartAsync"/>.</summary>
@@ -183,6 +185,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         await ReadFeaturesAsync();
         CompatibilityReport = TrainerReport.Build(_trainerLabel, _transportLabel, _tree, Features, skipped, Control);
         Log?.Invoke(CompatibilityReport);
+        if (SynthFtms) AddSyntheticFtms();
         if (Control == TrainerControl.None)
             Log?.Invoke("ATTENTION : ce trainer n'expose ni FTMS ni FE-C : ShiftBridge ne peut pas régler sa résistance. " +
                         "Le virtual shifting est inopérant ; les vitesses sont laissées à l'appli. Connectez l'appli directement au trainer.");
@@ -225,6 +228,23 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         Log?.Invoke($"Proxy trainer en écoute sur le port {Port}");
         _ = AcceptLoopAsync(_cts.Token);
         _ = LatencyReportLoopAsync(_cts.Token);
+    }
+
+    /// <summary>
+    /// Trainer sans FTMS piloté en FE-C : l'appli reçoit en plus un service FTMS de synthèse, traduit dans les deux sens
+    /// (voir <see cref="FecFtmsBridge"/>). Le canal FE-C reste relayé.
+    /// </summary>
+    private bool SynthFtms => Control == TrainerControl.FeC;
+
+    private void AddSyntheticFtms()
+    {
+        // En tête de liste : c'est le service que l'appli cherche.
+        var relayed = _tree.Where(kv => kv.Key != FtmsCodec.FitnessMachineService).ToList();
+        _tree.Clear();
+        _tree[FtmsCodec.FitnessMachineService] = FecFtmsBridge.Characteristics();
+        foreach (var (svc, chars) in relayed) _tree[svc] = chars;
+        Features = FtmsFeatures.TryParse(FecFtmsBridge.ReadValue(FtmsCodec.FitnessMachineFeature), out var f) ? f : null;
+        Log?.Invoke("FTMS de synthèse présenté à l'appli (traduit en FE-C).");
     }
 
     /// <summary>Mesures de latence (natif : envoi → confirmation ; FTMS : commande → réponse), résumées dans le journal.</summary>
@@ -282,6 +302,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
                 .Where(item => TrainerReport.TryParseUuid(item) is not { } g || services.Contains(g)).ToList();
             if (services.Contains(HeartRateCodec.Service) && !kept.Any(i => TrainerReport.TryParseUuid(i) == HeartRateCodec.Service))
                 kept.Add("0x180D");
+            if (services.Contains(FtmsCodec.FitnessMachineService) && !kept.Any(i => TrainerReport.TryParseUuid(i) == FtmsCodec.FitnessMachineService))
+                kept.Insert(0, "0x1826"); // FTMS de synthèse
             return string.Join(",", kept);
         }
         var all = string.Join(",", services.Select(g => TrainerReport.ShortUuid(g, upper: false)));
@@ -358,7 +380,6 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     public Task ReapplyAsync()
     {
         if (!Enabled) return Task.CompletedTask;
-        if (Control == TrainerControl.FeC) return ReapplyFecAsync();
 
         // Mode natif : le trainer applique le rapport. On lui envoie le nouveau rapport de la table, même sans simulation en cours
         // (il le retient pour la suite) ; la résistance suit sans toucher à la commande FTMS de l'appli.
@@ -368,6 +389,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             return Task.CompletedTask;
         }
 
+        if (Control == TrainerControl.FeC) return ReapplyFecAsync();
         if (_arbiter is null || !_tracker.CanReapplySimulation) return Task.CompletedTask;
         var sim = _tracker.LastTarget;
         if (sim is not null) _arbiter.SubmitFromProxy(Adjust(sim));
@@ -436,20 +458,9 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             {
                 byte page = FecCodec.Page(m);
                 if (LogWire) Log?.Invoke($"Appli → trainer : {FecCodec.Describe(m)}");
-                lock (_state)
-                {
-                    if (FecCodec.IsTargetPage(page)) _fecLastTarget = page;
-                    if (page == FecCodec.PageTrackResistance) _fecAppTrack = m;
-                    else if (page == FecCodec.PageUserConfiguration)
-                    {
-                        _fecUserConfig = m;
-                        // La masse que l'appli simule (cycliste + vélo) fait foi pour la correction de pente.
-                        if (FecCodec.TryParseUserConfig(m, out var riderKg, out var bikeKg) && riderKg is { } r)
-                            _model.TotalMassKg = Math.Clamp(r + (bikeKg ?? BikeWeightKg), 30, 250);
-                    }
-                    else if (page == FecCodec.PageWindResistance && FecCodec.TryParseWindCw(m, out var cw)) _fecCw = cw;
-                }
-                output.AddRange(Enabled && page == FecCodec.PageTrackResistance ? AdjustFec(m) : m);
+                RecordAppFec(m);
+                // En natif, le trainer applique déjà le rapport : la pente ne doit pas être réécrite en plus.
+                output.AddRange(Enabled && !NativeActive && page == FecCodec.PageTrackResistance ? AdjustFec(m) : m);
             }
             toTrainer = [.. output];
         }
@@ -458,6 +469,95 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         try { await WriteFecAsync(toTrainer); }
         catch (Exception) { return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.WriteFailed); }
         return DirConPacket.AckResponse(DirConId.WriteCharacteristic, p.Sequence, ch);
+    }
+
+    /// <summary>État demandé par l'appli (avant réécriture) : sert à la ré-application et au rejeu.</summary>
+    private void RecordAppFec(byte[] m)
+    {
+        byte page = FecCodec.Page(m);
+        lock (_state)
+        {
+            if (FecCodec.IsTargetPage(page)) { _fecLastTarget = page; _fecModeMessage = m; }
+            if (page == FecCodec.PageTrackResistance) _fecAppTrack = m;
+            else if (page == FecCodec.PageUserConfiguration)
+            {
+                _fecUserConfig = m;
+                // La masse que l'appli simule (cycliste + vélo) fait foi pour la correction de pente.
+                if (FecCodec.TryParseUserConfig(m, out var riderKg, out var bikeKg) && riderKg is { } r)
+                    _model.TotalMassKg = Math.Clamp(r + (bikeKg ?? BikeWeightKg), 30, 250);
+            }
+            else if (page == FecCodec.PageWindResistance && FecCodec.TryParseWindCw(m, out var cw)) _fecCw = cw;
+        }
+    }
+
+    /// <summary>
+    /// Commande FTMS de l'appli quand le service est de synthèse : traduite en FE-C (le trainer n'a pas de Control Point,
+    /// l'arbitre n'intervient pas). En mode natif, la simulation passe par le canal Zwift, comme avec un trainer FTMS.
+    /// </summary>
+    private async Task<DirConPacket> HandleSyntheticControlPointAsync(Client client, DirConPacket p, Guid ch, byte[] value)
+    {
+        _tracker.OnAppCommand(value);
+        bool isSim = FtmsCodec.TryParseSimulation(value, out var appSim);
+        bool wasNonSimTarget;
+        lock (_state)
+        {
+            if (isSim) _appSim = appSim;
+            wasNonSimTarget = _nonSimTargetActive;
+            if (FtmsCodec.IsTargetCommand(value[0])) _nonSimTargetActive = !isSim;
+        }
+        if (LogWire) Log?.Invoke($"Appli → proxy (FTMS) : {Convert.ToHexString(value)}");
+
+        client.BeginAck(); // l'indication ne doit pas dépasser notre acquittement
+        var (messages, result) = FecFtmsBridge.TranslateControlPoint(value);
+        foreach (var m in messages) RecordAppFec(m);
+
+        if (messages.Count > 0 && _upstream.IsConnected) // sinon rejoué à la reconnexion
+        {
+            try { await SendTranslatedAsync(messages, isSim, appSim, wasNonSimTarget); }
+            catch (Exception ex)
+            {
+                Log?.Invoke($"FE-C : commande de l'appli non transmise au trainer ({ex.Message})");
+                return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.WriteFailed);
+            }
+        }
+
+        ForwardControlResponse([FtmsCodec.OpResponse, value[0], result]);
+        return DirConPacket.AckResponse(DirConId.WriteCharacteristic, p.Sequence, ch);
+    }
+
+    private async Task SendTranslatedAsync(List<byte[]> messages, bool isSim, SimulationParams appSim, bool wasNonSimTarget)
+    {
+        if (_native is { IsActive: true } native)
+        {
+            if (isSim && Enabled)
+            {
+                // Sortie d'ERG : une simulation neutre fait quitter le mode puissance cible.
+                if (wasNonSimTarget) await WriteFecAsync(FecCodec.WithGrade(messages[^1], 0));
+                if (await native.SendSimulationAsync(appSim)) { LogNativeSimulation(appSim); return; }
+                // Canal natif en échec : on retombe sur le FE-C ci-dessous.
+            }
+            else if (!isSim) native.SetSimulationActive(false); // ERG : plus de maintien
+        }
+
+        foreach (var m in messages)
+            await WriteFecAsync(Enabled && !NativeActive && FecCodec.Page(m) == FecCodec.PageTrackResistance ? AdjustFec(m) : m);
+    }
+
+    /// <summary>Indoor Bike Data de synthèse, d'après les dernières mesures FE-C encore fraîches.</summary>
+    private void SendSyntheticBikeData(List<Client> targets)
+    {
+        double speed; double? cadence; int? power;
+        long now = Environment.TickCount64;
+        lock (_state)
+        {
+            speed = now - _lastSpeedTick <= FieldFreshMs ? _lastSpeedMs : 0;
+            cadence = now - _lastCadenceTick <= FieldFreshMs ? _lastCadenceRpm : null;
+            power = now - _lastPowerTick <= FieldFreshMs ? _lastPowerW : null;
+        }
+        if (Enabled && !NativeActive) speed *= _model.Factor; // vitesse virtuelle
+        var data = FecFtmsBridge.BuildIndoorBikeData(speed, cadence, power);
+        var packet = DirConPacket.NotificationPacket(FtmsCodec.IndoorBikeData, data).Encode();
+        foreach (var c in targets) _ = c.SendAsync(packet);
     }
 
     /// <summary>Notification FEC2 : mesures (vitesse, cadence, puissance) lues, vitesse remplacée par la vitesse virtuelle.</summary>
@@ -482,10 +582,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             {
                 if (!_firstSampleLogged) { _firstSampleLogged = true; Log?.Invoke($"Premier échantillon FE-C : {Convert.ToHexString(m)} (vitesse {v * 3.6:0.0} km/h)"); }
                 RealRatioDetector? detector; int? rpm;
-                lock (_state) { _lastSpeedMs = v; detector = _detector; rpm = _fecCadence; }
+                lock (_state) { _lastSpeedMs = v; _lastSpeedTick = Environment.TickCount64; detector = _detector; rpm = _fecCadence; }
                 detector?.AddSample(v, rpm ?? 0);
                 RefreshForSpeedChange(v, Environment.TickCount64);
-                if (Enabled && Math.Abs(_model.Factor - 1.0) > 1e-9) { messages[i] = FecCodec.ScaleSpeed(m, _model.Factor); changed = true; }
+                if (Enabled && !NativeActive && Math.Abs(_model.Factor - 1.0) > 1e-9) { messages[i] = FecCodec.ScaleSpeed(m, _model.Factor); changed = true; }
             }
         }
         return changed ? [.. messages.SelectMany(m => m)] : value;
@@ -594,7 +694,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         {
             await DisposeNativeAsync(release: false);
             await TryStartNativeAsync();
-            if (NativeActive && _arbiter is not null && _tracker.CanReapplySimulation && _tracker.LastTarget is { } sim)
+            if (Control == TrainerControl.FeC) { await HandOverFecToNativeAsync(); }
+            else if (NativeActive && _arbiter is not null && _tracker.CanReapplySimulation && _tracker.LastTarget is { } sim)
             {
                 // Le trainer garde la dernière commande FTMS ajustée : on la neutralise (pente 0) avant que le natif ne reprenne.
                 _arbiter.SubmitProxySequence([FtmsCodec.WithGrade(sim, 0)]);
@@ -607,6 +708,20 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             NativeStateChanged?.Invoke();
             await ReapplyAsync();
         }
+    }
+
+    /// <summary>Le trainer FE-C garde la dernière pente réécrite : neutralisée avant que le natif ne reprenne.</summary>
+    private async Task HandOverFecToNativeAsync()
+    {
+        byte[]? track; byte target;
+        lock (_state) { track = _fecAppTrack; target = _fecLastTarget; }
+        if (_native is not { } n || track is null || target != FecCodec.PageTrackResistance || !_upstream.IsConnected) return;
+        if (!FecCodec.TryParseTrack(track, out short grade, out double crr)) return;
+        try { await WriteFecAsync(FecCodec.WithGrade(track, 0)); }
+        catch (Exception ex) { Log?.Invoke($"FE-C : pente non neutralisée ({ex.Message})"); }
+        double cw; lock (_state) cw = _fecCw;
+        await n.SendSimulationAsync(new SimulationParams(0, grade,
+            (byte)Math.Clamp(Math.Round(crr / 0.0001), 0, 255), (byte)Math.Clamp(Math.Round(cw / 0.01), 0, 255)));
     }
 
     /// <summary>
@@ -680,7 +795,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     /// <summary>Après une reconnexion le contrôle FTMS est perdu : on rejoue ce que l'appli avait demandé.</summary>
     private void OnUpstreamReconnected()
     {
-        if (Control == TrainerControl.FeC) { _ = ReplayFecAsync(); return; }
+        if (Control == TrainerControl.FeC) { _ = ReplayFecThenNativeAsync(); return; }
         if (_arbiter is null) return;
         var sequence = _tracker.ReplaySequence(cp => Enabled ? Adjust(cp) : cp);
         if (_native is not null)
@@ -694,16 +809,25 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         _arbiter.SubmitProxySequence(sequence);
     }
 
+    private async Task ReplayFecThenNativeAsync()
+    {
+        await ReplayFecAsync();
+        if (_native is not null) await ReopenNativeAsync();
+    }
+
     /// <summary>Après une reconnexion FE-C : configuration du cycliste, puis le dernier mode demandé par l'appli.</summary>
     private async Task ReplayFecAsync()
     {
-        byte[]? config, track; byte target;
-        lock (_state) { config = _fecUserConfig; track = _fecAppTrack; target = _fecLastTarget; }
+        byte[]? config, mode;
+        lock (_state) { config = _fecUserConfig; mode = _fecModeMessage; }
+        // En natif, la simulation est rejouée par le canal Zwift.
+        if (mode is not null && _native is not null && FecCodec.Page(mode) == FecCodec.PageTrackResistance) mode = null;
         try
         {
             if (config is not null) await WriteFecAsync(config);
-            if (track is not null && target == FecCodec.PageTrackResistance) await WriteFecAsync(Enabled ? AdjustFec(track) : track);
-            if (config is not null || track is not null) Log?.Invoke("Trainer reconnecté : configuration et simulation FE-C rejouées");
+            if (mode is not null)
+                await WriteFecAsync(Enabled && FecCodec.Page(mode) == FecCodec.PageTrackResistance ? AdjustFec(mode) : mode);
+            if (config is not null || mode is not null) Log?.Invoke("Trainer reconnecté : configuration et mode FE-C rejoués");
         }
         catch (Exception ex) { Log?.Invoke($"Rejeu FE-C impossible : {ex.Message}"); }
     }
@@ -731,6 +855,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     private void OnUpstreamNotification(Guid ch, byte[] value)
     {
         if (_hrInjected && ch == HeartRateCodec.Measurement) return; // le capteur externe fait foi
+        if (SynthFtms && IsSynthetic(ch)) return;                    // le service de synthèse aussi
 
         if (ch == FtmsCodec.ControlPoint)
         {
@@ -783,7 +908,11 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         }
         else if (ch == FecCodec.Rx && Control == TrainerControl.FeC)
         {
-            value = OnFecNotification(value, relayed: targets is not null);
+            var bikeDataTargets = SubscribersOf(FtmsCodec.IndoorBikeData);
+            bool measured = FecCodec.TrySplit(value, out var received)
+                && received.Any(m => FecCodec.Page(m) is FecCodec.PageGeneral or FecCodec.PageTrainerData);
+            value = OnFecNotification(value, relayed: targets is not null || bikeDataTargets is not null);
+            if (measured && bikeDataTargets is not null) SendSyntheticBikeData(bikeDataTargets);
         }
         else if (ch == FtmsCodec.FitnessMachineStatus && Enabled && !NativeActive && value.Length > 0 && value[0] == FtmsCodec.StatusSimulationChanged)
         {
@@ -891,6 +1020,12 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
                 if (p.Payload.Length < 16) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.UnexpectedError);
                 var ch = DirConPacket.ReadUuid(p.Payload);
                 if (!IsKnown(ch)) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.CharacteristicNotFound);
+                if (SynthFtms && IsSynthetic(ch))
+                {
+                    return FecFtmsBridge.ReadValue(ch) is { } local
+                        ? DirConPacket.ReadResponse(p.Sequence, ch, local)
+                        : DirConPacket.Error(p.Id, p.Sequence, DirConResponse.OperationNotSupported);
+                }
                 if (IsInjected(ch))
                 {
                     // Cardio externe : valeur locale (position du capteur).
@@ -922,7 +1057,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
                 byte[] value = p.Payload[16..];
 
                 if (IsInjected(ch)) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.OperationNotSupported);
-                if (ch == FtmsCodec.ControlPoint) return await HandleControlPointWriteAsync(client, p, ch, value);
+                if (ch == FtmsCodec.ControlPoint)
+                    return SynthFtms ? await HandleSyntheticControlPointAsync(client, p, ch, value)
+                        : await HandleControlPointWriteAsync(client, p, ch, value);
+                if (SynthFtms && IsSynthetic(ch)) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.OperationNotSupported);
                 if (ch == FecCodec.Tx && Control == TrainerControl.FeC) return await HandleFecWriteAsync(p, ch, value);
                 WarnIfBypassingShifting(ch);
 
@@ -999,6 +1137,9 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     }
 
     private bool IsKnown(Guid ch) => _tree.Values.Any(c => c.Any(x => x.Uuid == ch));
+
+    private static readonly HashSet<Guid> SyntheticCharacteristics = [.. FecFtmsBridge.Characteristics().Select(c => c.Uuid)];
+    private static bool IsSynthetic(Guid ch) => SyntheticCharacteristics.Contains(ch);
 
     /// <summary>Caractéristique servie localement (cardio externe) et non relayée au trainer.</summary>
     private bool IsInjected(Guid ch) => _hrInjected && (ch == HeartRateCodec.Measurement || ch == HeartRateCodec.SensorLocation);

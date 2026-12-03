@@ -64,6 +64,42 @@ public static class FecCodec
     /// <summary>Recalcule la somme après modification d'une page.</summary>
     public static void Seal(byte[] message) => message[^1] = Checksum(message.AsSpan(0, MessageLength - 1));
 
+    // ---------- Commandes construites (traduction FTMS) ----------
+
+    /// <summary>Message acquitté (4F) sur le canal 5 : la page et ses 7 octets, somme calculée.</summary>
+    private static byte[] Command(byte page, byte b1 = 0xFF, byte b2 = 0xFF, byte b3 = 0xFF, byte b4 = 0xFF,
+        byte b5 = 0xFF, byte b6 = 0xFF, byte b7 = 0xFF)
+    {
+        byte[] message = [Sync, 0x09, 0x4F, 0x05, page, b1, b2, b3, b4, b5, b6, b7, 0];
+        Seal(message);
+        return message;
+    }
+
+    /// <summary>Page 0x30 : résistance de base, 0 à 100 % (unité 0,5 %).</summary>
+    public static byte[] BasicResistance(double percent) =>
+        Command(PageBasicResistance, b7: (byte)Math.Clamp(Math.Round(percent * 2), 0, 200));
+
+    /// <summary>Page 0x31 : puissance cible (unité 0,25 W).</summary>
+    public static byte[] TargetPower(int watts)
+    {
+        int raw = Math.Clamp(watts * 4, 0, 16000); // 4000 W : plage de la norme
+        return Command(PageTargetPower, b6: (byte)(raw & 0xFF), b7: (byte)(raw >> 8));
+    }
+
+    /// <summary>Page 0x32 : traînée (kg/m, unité 0,01), vent (km/h, décalage −127 ; positif de face) et aspiration (aucune).</summary>
+    public static byte[] WindResistance(double cw, double windMs) =>
+        Command(PageWindResistance,
+            b5: (byte)Math.Clamp(Math.Round(cw * 100), 0, 186),
+            b6: (byte)Math.Clamp(Math.Round(windMs * 3.6) + 127, 0, 254),
+            b7: 100);
+
+    /// <summary>Page 0x33 : pente (0,01 %, comme FTMS) et roulement (unité 0,00005).</summary>
+    public static byte[] TrackResistance(short gradeRaw, double crr)
+    {
+        byte rolling = (byte)Math.Clamp(Math.Round(crr / 0.00005), 0, 254);
+        return WithGrade(Command(PageTrackResistance, b7: rolling), gradeRaw);
+    }
+
     // ---------- Page 0x33 : simulation ----------
 
     /// <summary>Pente brute de la page 0x33 (0,01 %, décalage −200 %) en 0,01 % signés, comme FTMS.</summary>
