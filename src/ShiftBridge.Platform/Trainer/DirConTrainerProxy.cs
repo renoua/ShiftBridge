@@ -212,7 +212,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         for (int port = PreferredPort; port < PreferredPort + 20; port++)
         {
-            try { _listener = new TcpListener(IPAddress.Any, port); _listener.Start(); Port = port; break; }
+            try { _listener = TcpAccept.Listen(port); Port = port; break; }
             catch (SocketException) { _listener = null; }
         }
         if (_listener is null) throw new IOException(Strings.Err_NoFreePortProxy);
@@ -954,7 +954,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             tcp.NoDelay = true;
             var client = new Client(tcp);
             lock (_lock) _clients.Add(client);
-            Log?.Invoke($"Appli connectée au proxy trainer : {tcp.Client.RemoteEndPoint}");
+            Log?.Invoke($"Appli connectée au proxy trainer : {TcpAccept.Who(tcp)}");
             ClientsChanged?.Invoke();
             _ = ReadLoopAsync(client, ct);
         }

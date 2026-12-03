@@ -44,8 +44,7 @@ public sealed class ObcTcpServer : IObcTransport
         {
             try
             {
-                _listener = new TcpListener(IPAddress.Any, port);
-                _listener.Start();
+                _listener = TcpAccept.Listen(port);
                 Port = port;
                 break;
             }
@@ -120,7 +119,7 @@ public sealed class ObcTcpServer : IObcTransport
             tcp.NoDelay = true; // les appuis de boutons doivent partir immédiatement
             var conn = new ClientConn(tcp);
             lock (_lock) _clients.Add(conn);
-            Log?.Invoke($"Client OBC connecté : {tcp.Client.RemoteEndPoint}");
+            Log?.Invoke($"Client OBC connecté : {TcpAccept.Who(tcp)}");
             ClientsChanged?.Invoke();
             _ = conn.SendAsync(ObcMessages.EncodeDeviceStatus(_battery, true));
             _ = ReadLoopAsync(conn, ct);

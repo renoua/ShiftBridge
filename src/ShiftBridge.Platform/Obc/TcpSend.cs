@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Sockets;
 
 namespace ShiftBridge.Platform.Obc;
@@ -38,12 +39,54 @@ internal static class TcpAccept
     /// </summary>
     public const int MaxClients = 4;
 
+    /// <summary>
+    /// Écouteur démarré en IPv4 ET IPv6. Sur Mac, Bonjour annonce aussi des adresses IPv6 : une appli qui les essaie était
+    /// refusée par une écoute IPv4 seule. Repli sur IPv4 si la machine n'a pas d'IPv6. Un port occupé lève
+    /// <see cref="SocketException"/> : l'appelant passe au suivant.
+    /// </summary>
+    public static TcpListener Listen(int port)
+    {
+        TcpListener? dual = null;
+        try
+        {
+            dual = new TcpListener(IPAddress.IPv6Any, port);
+            dual.Server.DualMode = true;
+            // Windows laisserait sinon la double pile partager un port qu'un autre programme tient en IPv4.
+            if (OperatingSystem.IsWindows()) dual.ExclusiveAddressUse = true;
+            dual.Start();
+            return dual;
+        }
+        catch (Exception ex) when (ex is NotSupportedException
+            || ex is SocketException { SocketErrorCode: SocketError.AddressFamilyNotSupported or SocketError.ProtocolNotSupported
+                or SocketError.AddressNotAvailable })
+        {
+            dual?.Stop();
+        }
+        catch
+        {
+            dual?.Stop();
+            throw;
+        }
+        var listener = new TcpListener(IPAddress.Any, port);
+        listener.Start();
+        return listener;
+    }
+
+    /// <summary>Adresse du client pour le journal (une adresse IPv4 reçue en double pile est rendue en IPv4).</summary>
+    public static string Who(TcpClient tcp)
+    {
+        try
+        {
+            if (tcp.Client.RemoteEndPoint is not IPEndPoint end) return "?";
+            return (end.Address.IsIPv4MappedToIPv6 ? new IPEndPoint(end.Address.MapToIPv4(), end.Port) : end).ToString();
+        }
+        catch { return "?"; }
+    }
+
     /// <summary>Ferme une connexion refusée parce que le serveur a déjà <see cref="MaxClients"/> clients.</summary>
     public static void Refuse(TcpClient tcp, Action<string>? log)
     {
-        string who = "?";
-        try { who = tcp.Client.RemoteEndPoint?.ToString() ?? "?"; } catch { }
-        log?.Invoke($"Connexion de {who} refusée : déjà {MaxClients} clients connectés.");
+        log?.Invoke($"Connexion de {Who(tcp)} refusée : déjà {MaxClients} clients connectés.");
         try { tcp.Dispose(); } catch { }
     }
 
