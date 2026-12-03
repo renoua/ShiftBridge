@@ -70,6 +70,7 @@ public sealed partial class MainViewModel : ObservableObject
         _bridge.ActiveProfileChanged += () => OnUi(() => { RefreshProfiles(); RefreshSummaries(); SyncTrainerSettingsFromBridge(); });
         _bridge.GearChanged += () => OnUi(RefreshGear);
         _bridge.TrainerChanged += trainerRefresh.Request;
+        _bridge.TrainerAddressChanged += (host, port) => OnUi(() => ApplyTrainerAddress(host, port));
         // Annonces Bluetooth et mesures cardio : regroupées comme les appareils.
         _bridge.BleTrainersChanged += new CoalescedRefresh(ui, RefreshBleTrainers).Request;
         _bridge.HeartRateChanged += new CoalescedRefresh(ui, RefreshHeartRate).Request;

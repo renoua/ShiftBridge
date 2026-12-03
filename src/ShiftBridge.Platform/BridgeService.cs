@@ -1081,19 +1081,18 @@ public sealed class BridgeService : IAsyncDisposable
         switch (endpoint)
         {
             case TrainerEndpoint.DirCon d:
-                return (async ct =>
+                var relocator = new DirConRelocator(d.Host, d.Port, Config.TrainerWifiName, d.Txt ?? Config.TrainerTxt,
+                    ConnectDirConAsync, FindTrainersAsync);
+                relocator.Log += m => Log?.Invoke($"[Trainer] {m}");
+                relocator.Moved += (host, port) =>
                 {
-                    var c = new DirConClient();
-                    c.Log += m => Log?.Invoke($"[Trainer] {m}");
-                    try
-                    {
-                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                        timeout.CancelAfter(TimeSpan.FromSeconds(8));
-                        await c.ConnectAsync(d.Host, d.Port, timeout.Token);
-                    }
-                    catch { await c.DisposeAsync(); throw; }
-                    return c;
-                }, new GattRelayPolicy(full: true) /* comportement validé sur KICKR */, d.Txt, d.Host, "Wi-Fi (DirCon)");
+                    Config.TrainerHost = host; Config.TrainerPort = port;
+                    // Pendant la première connexion, _proxyEndpoint n'est pas encore posé : voir StartTrainerProxyCoreAsync.
+                    if (_proxyEndpoint is TrainerEndpoint.DirCon current) _proxyEndpoint = current with { Host = host, Port = port };
+                    TrainerAddressChanged?.Invoke(host, port);
+                };
+                return (relocator.ConnectAsync, new GattRelayPolicy(full: true) /* comportement validé sur KICKR */, d.Txt, d.Host,
+                    "Wi-Fi (DirCon)");
 
             case TrainerEndpoint.Ble b:
                 return (async ct =>
@@ -1107,6 +1106,20 @@ public sealed class BridgeService : IAsyncDisposable
 
             default: throw new ArgumentException("Type de trainer inconnu.", nameof(endpoint));
         }
+    }
+
+    private async Task<ITrainerLink> ConnectDirConAsync(string host, int port, CancellationToken ct)
+    {
+        var c = new DirConClient();
+        c.Log += m => Log?.Invoke($"[Trainer] {m}");
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            await c.ConnectAsync(host, port, timeout.Token);
+        }
+        catch { await c.DisposeAsync(); throw; }
+        return c;
     }
 
     private DirConTrainerProxy CreateProxy(ITrainerLink link, GattRelayPolicy policy, IReadOnlyDictionary<string, string>? txt,
@@ -1134,6 +1147,8 @@ public sealed class BridgeService : IAsyncDisposable
     public IReadOnlyCollection<DiscoveredBleTrainer> BleTrainers => _bleTrainers.Values.OrderBy(t => t.Name).ToList();
     public event Action? TrainerChanged;
     public event Action? BleTrainersChanged;
+    /// <summary>Le trainer Wi-Fi a été retrouvé à une nouvelle adresse (hôte, port), à mémoriser.</summary>
+    public event Action<string, int>? TrainerAddressChanged;
 
     public Task<List<DiscoveredTrainer>> FindTrainersAsync()
     {
@@ -1197,7 +1212,10 @@ public sealed class BridgeService : IAsyncDisposable
             lock (_gearLock) _vsModel.Gear = Gear.Gear;
             _trainerLink = link;
             _proxy = proxy;
-            _proxyEndpoint = endpoint;
+            // La première connexion a pu retrouver le trainer à une autre adresse.
+            _proxyEndpoint = endpoint is TrainerEndpoint.DirCon wifi
+                ? wifi with { Host = Config.TrainerHost, Port = Config.TrainerPort }
+                : endpoint;
             // ShiftBridge applique lui-même les vitesses : l'appli ne doit pas pouvoir les filtrer (voir MappingEngine.AlwaysAllowed).
             lock (_dispatchLock) _mapping.AlwaysAllowed = _appHandlesShifting ? NoActions : ProxyShiftActions;
             ReportGear(force: true);

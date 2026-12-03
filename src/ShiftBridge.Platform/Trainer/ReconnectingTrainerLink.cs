@@ -234,7 +234,8 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
                 if (dropped.Task.IsCompleted || !next.IsConnected) BeginReconnect("liaison perdue juste après la reconnexion");
                 return;
             }
-            catch (OperationCanceledException) { return; }
+            // Arrêt demandé uniquement : un délai de connexion dépassé lève aussi OperationCanceledException et doit être réessayé.
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
                 Log?.Invoke($"Reconnexion au trainer impossible : {ex.Message} (nouvel essai dans {delay.TotalSeconds:0.#} s)");

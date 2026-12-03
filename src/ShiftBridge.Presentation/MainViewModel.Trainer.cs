@@ -298,6 +298,22 @@ public sealed partial class MainViewModel
         RefreshSummaries();
     }
 
+    /// <summary>Trainer Wi-Fi retrouvé à une nouvelle adresse pendant que le proxy tourne : affichée et mémorisée.</summary>
+    private void ApplyTrainerAddress(string host, int port)
+    {
+        // La ligne choisie suit aussi : sinon le prochain démarrage ne reconnaîtrait plus son nom ni ses attributs.
+        if (SelectedTrainer is { } selected && selected.Host == TrainerHost.Trim())
+        {
+            var moved = selected with { Host = host, Port = port };
+            int index = FoundTrainers.IndexOf(selected);
+            if (index >= 0) FoundTrainers[index] = moved;
+            SelectedTrainer = moved;
+        }
+        TrainerHost = host;
+        TrainerPortText = port.ToString();
+        SaveConfig();
+    }
+
     /// <summary>Section « Avancé » de la page Trainer ouverte (ouverte d'office quand la recherche Wi-Fi ne trouve rien).</summary>
     [ObservableProperty] private bool _trainerAdvancedOpen;
 
