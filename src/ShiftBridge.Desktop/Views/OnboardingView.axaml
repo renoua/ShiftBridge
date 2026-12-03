@@ -54,7 +54,7 @@
             <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="14">
                 <RadioButton GroupName="onbTrainer" Content="Bluetooth" IsChecked="{Binding UseBluetooth}" />
-                <RadioButton GroupName="onbTrainer" Content="Wi-Fi" IsChecked="{Binding UseWifi}" />
+                <RadioButton GroupName="onbTrainer" Content="Wi-Fi / Ethernet" IsChecked="{Binding UseWifi}" />
               </StackPanel>
               <StackPanel Spacing="8" IsVisible="{Binding UseBluetooth}">
                 <Button Content="{Binding BleScanButtonText}" Command="{Binding ToggleBleScanCommand}" />

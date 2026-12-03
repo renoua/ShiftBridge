@@ -56,7 +56,7 @@
                     <Border Style="{StaticResource Card}">
                         <VerticalStackLayout Spacing="10">
                             <HorizontalStackLayout Spacing="10">
-                                <Label Text="Wi-Fi" VerticalOptions="Center" />
+                                <Label Text="Wi-Fi / Ethernet" VerticalOptions="Center" />
                                 <Switch IsToggled="{Binding UseBluetooth}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Trainer_UseBluetoothA11y}" />
                                 <Label Text="Bluetooth" VerticalOptions="Center" />
                             </HorizontalStackLayout>

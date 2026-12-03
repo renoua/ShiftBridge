@@ -32,7 +32,7 @@ Détails : [Touches](touches.md).
 
 ### 3. Choisir votre trainer (facultatif mais recommandé)
 
-Page **Trainer** : choisissez **Wi-Fi** ou **Bluetooth**, lancez la recherche, sélectionnez votre trainer puis **Activer le virtual shifting**. ShiftBridge le republie sous le nom **« ShiftBridge Trainer »** et applique lui-même les vitesses virtuelles.
+Page **Trainer** : choisissez **Wi-Fi / Ethernet** ou **Bluetooth**, lancez la recherche, sélectionnez votre trainer puis **Activer le virtual shifting**. ShiftBridge le republie sous le nom **« ShiftBridge Trainer »** et applique lui-même les vitesses virtuelles.
 
 Sans trainer, ShiftBridge envoie seulement les appuis à l'application, qui gère alors ses propres vitesses.
 

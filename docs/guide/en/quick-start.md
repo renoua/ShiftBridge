@@ -32,7 +32,7 @@ Details: [Buttons](buttons.md).
 
 ### 3. Choose your trainer (optional but recommended)
 
-**Trainer** page: choose **Wi-Fi** or **Bluetooth**, search, select your trainer, then **Enable virtual shifting**. ShiftBridge republishes it as **"ShiftBridge Trainer"** and applies the virtual gears itself.
+**Trainer** page: choose **Wi-Fi / Ethernet** or **Bluetooth**, search, select your trainer, then **Enable virtual shifting**. ShiftBridge republishes it as **"ShiftBridge Trainer"** and applies the virtual gears itself.
 
 Without a trainer, ShiftBridge only sends button presses to the app, which then handles its own gears.
 

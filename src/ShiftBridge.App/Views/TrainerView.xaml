@@ -65,7 +65,7 @@
 
                     <Border Background="{StaticResource Bg}" CornerRadius="10" Padding="3" HorizontalAlignment="Left" Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton Content="Wi-Fi" IsChecked="{Binding UseWifi}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
+                            <RadioButton Content="Wi-Fi / Ethernet" IsChecked="{Binding UseWifi}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
                             <RadioButton Content="Bluetooth" IsChecked="{Binding UseBluetooth}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
                         </StackPanel>
                     </Border>
