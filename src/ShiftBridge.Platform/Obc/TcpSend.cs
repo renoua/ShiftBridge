@@ -46,6 +46,12 @@ internal static class TcpAccept
     /// </summary>
     public static TcpListener Listen(int port)
     {
+        // macOS accepte la double pile sur un port qu'un autre programme tient en IPv4 (qui recevrait alors les connexions
+        // IPv4) : le port est donc d'abord essayé en IPv4 seule, ce qui lève s'il est occupé.
+        var probe = new TcpListener(IPAddress.Any, port);
+        try { probe.Start(); }
+        finally { probe.Stop(); }
+
         TcpListener? dual = null;
         try
         {
