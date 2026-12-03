@@ -401,11 +401,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     /// <summary>Page 0x33 à envoyer au trainer pour le rapport courant (pente seule : la norme FE-C met la traînée ailleurs).</summary>
     private byte[] AdjustFec(byte[] track)
     {
-        if (!FecCodec.TryParseTrack(track, out short grade, out double crr)) return track;
-        double speed, cw;
-        lock (_state) { speed = _lastSpeedMs; cw = _fecCw; _speedAtLastAdjust = speed; _lastAdjustTick = Environment.TickCount64; }
-        var sim = new SimulationParams(0, grade,
-            (byte)Math.Clamp(Math.Round(crr / 0.0001), 0, 255), (byte)Math.Clamp(Math.Round(cw / 0.01), 0, 255));
+        if (!TryBuildFecSimulation(track, out var sim)) return track;
+        short grade = sim.GradeRaw;
+        double speed;
+        lock (_state) { speed = _lastSpeedMs; _speedAtLastAdjust = speed; _lastAdjustTick = Environment.TickCount64; }
         short adjusted = _model.AdjustGrade(sim, speed);
         if (adjusted == grade) return track;
 
@@ -416,6 +415,17 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             Log?.Invoke($"Virtual shifting (FE-C) : rapport {_model.Gear} (×{_model.Factor:0.00}) pente {grade * 0.01:0.0} % → {adjusted * 0.01:0.0} %");
         }
         return FecCodec.WithGrade(track, adjusted);
+    }
+
+    /// <summary>Simulation demandée par une page 0x33 (la traînée vient de la dernière page 0x32).</summary>
+    private bool TryBuildFecSimulation(byte[] track, out SimulationParams sim)
+    {
+        sim = default;
+        if (!FecCodec.TryParseTrack(track, out short grade, out double crr)) return false;
+        double cw; lock (_state) cw = _fecCw;
+        sim = new SimulationParams(0, grade,
+            (byte)Math.Clamp(Math.Round(crr / 0.0001), 0, 255), (byte)Math.Clamp(Math.Round(cw / 0.01), 0, 255));
+        return true;
     }
 
     private async Task WriteFecAsync(byte[] value)
@@ -447,7 +457,12 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         finally { _fecWriteGate.Release(); }
     }
 
-    /// <summary>Écriture de l'appli sur FEC3 : mémorise l'état demandé, réécrit la pente des pages 0x33, relaie le reste tel quel.</summary>
+    private int _fecNativeLogged;
+
+    /// <summary>
+    /// Écriture de l'appli sur FEC3 : mémorise l'état demandé et relaie. Hors natif, la pente des pages 0x33 est réécrite ;
+    /// en natif, elle passe par le canal Zwift (écrite en FE-C, elle piloterait le trainer sans le rapport).
+    /// </summary>
     private async Task<DirConPacket> HandleFecWriteAsync(DirConPacket p, Guid ch, byte[] value)
     {
         byte[] toTrainer = value;
@@ -458,10 +473,37 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             {
                 byte page = FecCodec.Page(m);
                 if (LogWire) Log?.Invoke($"Appli → trainer : {FecCodec.Describe(m)}");
+                byte previousTarget; lock (_state) previousTarget = _fecLastTarget;
                 RecordAppFec(m);
-                // En natif, le trainer applique déjà le rapport : la pente ne doit pas être réécrite en plus.
+                SimulationParams sim = default;
+                bool isTrack = page == FecCodec.PageTrackResistance && TryBuildFecSimulation(m, out sim);
+                if (isTrack) lock (_state) _appSim = sim; // rejouée par le canal natif, même reçue pendant une coupure
+
+                if (Enabled && _native is { IsActive: true } native && _upstream.IsConnected)
+                {
+                    if (isTrack)
+                    {
+                        bool leavingErg = previousTarget is FecCodec.PageBasicResistance or FecCodec.PageTargetPower;
+                        try
+                        {
+                            // Sortie d'ERG : une pente neutre fait quitter le mode puissance cible.
+                            if (leavingErg) await WriteFecAsync(FecCodec.WithGrade(m, 0));
+                        }
+                        catch (Exception) { return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.WriteFailed); }
+                        if (await native.SendSimulationAsync(sim))
+                        {
+                            if (Interlocked.Exchange(ref _fecNativeLogged, 1) == 0)
+                                Log?.Invoke("L'appli envoie la pente en FE-C : transmise au trainer par le canal natif Zwift.");
+                            LogNativeSimulation(sim);
+                            continue;
+                        }
+                        // Canal natif en échec : la pente part en FE-C, réécrite ci-dessous.
+                    }
+                    else if (FecCodec.IsTargetPage(page)) native.SetSimulationActive(false); // ERG : plus de maintien
+                }
                 output.AddRange(Enabled && !NativeActive && page == FecCodec.PageTrackResistance ? AdjustFec(m) : m);
             }
+            if (output.Count == 0) return DirConPacket.AckResponse(DirConId.WriteCharacteristic, p.Sequence, ch);
             toTrainer = [.. output];
         }
 
@@ -716,12 +758,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         byte[]? track; byte target;
         lock (_state) { track = _fecAppTrack; target = _fecLastTarget; }
         if (_native is not { } n || track is null || target != FecCodec.PageTrackResistance || !_upstream.IsConnected) return;
-        if (!FecCodec.TryParseTrack(track, out short grade, out double crr)) return;
+        if (!TryBuildFecSimulation(track, out var sim)) return;
         try { await WriteFecAsync(FecCodec.WithGrade(track, 0)); }
         catch (Exception ex) { Log?.Invoke($"FE-C : pente non neutralisée ({ex.Message})"); }
-        double cw; lock (_state) cw = _fecCw;
-        await n.SendSimulationAsync(new SimulationParams(0, grade,
-            (byte)Math.Clamp(Math.Round(crr / 0.0001), 0, 255), (byte)Math.Clamp(Math.Round(cw / 0.01), 0, 255)));
+        await n.SendSimulationAsync(sim);
     }
 
     /// <summary>
@@ -788,8 +828,9 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         }
         NativeStateChanged?.Invoke();
         await n.SendGearAsync(CurrentRatio());
-        SimulationParams? sim; lock (_state) sim = _appSim;
-        if (_tracker.CanReapplySimulation && sim is { } s) await n.SendSimulationAsync(s);
+        SimulationParams? sim; byte fecTarget; lock (_state) { sim = _appSim; fecTarget = _fecLastTarget; }
+        bool simulating = fecTarget != 0 ? fecTarget == FecCodec.PageTrackResistance : _tracker.CanReapplySimulation;
+        if (simulating && sim is { } s) await n.SendSimulationAsync(s);
     }
 
     /// <summary>Après une reconnexion le contrôle FTMS est perdu : on rejoue ce que l'appli avait demandé.</summary>
@@ -1061,7 +1102,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
                     return SynthFtms ? await HandleSyntheticControlPointAsync(client, p, ch, value)
                         : await HandleControlPointWriteAsync(client, p, ch, value);
                 if (SynthFtms && IsSynthetic(ch)) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.OperationNotSupported);
-                if (ch == FecCodec.Tx && Control == TrainerControl.FeC) return await HandleFecWriteAsync(p, ch, value);
+                if (ch == FecCodec.Tx && (Control == TrainerControl.FeC || NativeActive)) return await HandleFecWriteAsync(p, ch, value);
                 WarnIfBypassingShifting(ch);
 
                 try { await _upstream.WriteAsync(ch, value); }

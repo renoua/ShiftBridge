@@ -14,6 +14,7 @@ internal sealed class FakeTacxLink(bool withFec = true, bool withZwift = false) 
 
     public readonly List<(Guid Ch, byte[] Value)> Writes = [];
     public bool IsConnected => true;
+    public bool FailZwiftWrites;
     public event Action<Guid, byte[]>? Notification;
 #pragma warning disable CS0067
     public event Action? Disconnected;
@@ -41,6 +42,7 @@ internal sealed class FakeTacxLink(bool withFec = true, bool withZwift = false) 
     public Task<byte[]> ReadAsync(Guid ch) => Task.FromResult(new byte[] { 0x54 });
     public Task WriteAsync(Guid ch, byte[] value)
     {
+        if (FailZwiftWrites && ch == ZwiftConstants.SyncRxCharacteristic) throw new IOException("canal Zwift coupé");
         lock (Writes) Writes.Add((ch, value));
         if (ch == ZwiftConstants.SyncRxCharacteristic && value.AsSpan().SequenceEqual(ZwiftTrainerCodec.RideOnTrainer))
             Push(ZwiftConstants.SyncTxCharacteristic, [.. "RideOn"u8, 0x02, 0x02]);
@@ -392,9 +394,55 @@ public class FecTests
         await Task.Delay(150);
         Assert.Empty(trainer.FecWrites());
 
-        await app.WriteAsync(FecCodec.Tx, Track(3.0)); // appli qui écrit directement en FE-C : pente brute
+        // Appli qui écrit directement en FE-C : la pente passe par le canal Zwift, rien n'est écrit sur FEC3.
+        int before = trainer.NativeWritesHex().Count;
+        await app.WriteAsync(FecCodec.Tx, Track(5.0));
+        await Until(() => trainer.NativeWritesHex().Count > before);
+        Assert.Empty(trainer.FecWrites());
+    }
+
+    private static async Task<(FakeTacxLink trainer, VirtualShiftingModel model, DirConTrainerProxy proxy, DirConClient app)> StartNativeAsync()
+    {
+        var trainer = new FakeTacxLink(withZwift: true);
+        var model = new VirtualShiftingModel();
+        var proxy = new DirConTrainerProxy(trainer, model, name: "FecNative", policy: new GattRelayPolicy(full: false));
+        await proxy.StartAsync();
+        var app = new DirConClient();
+        await app.ConnectAsync("127.0.0.1", proxy.Port);
+        Assert.True(proxy.NativeActive);
+        return (trainer, model, proxy, app);
+    }
+
+    [Fact]
+    public async Task In_native_mode_a_fec_slope_after_erg_first_neutralises_the_trainer()
+    {
+        var (trainer, _, proxy, app) = await StartNativeAsync();
+        await using var _1 = proxy; await using var _2 = app;
+
+        var erg = Msg(0x31, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x20, 0x03); // 200 W
+        await app.WriteAsync(FecCodec.Tx, erg);
         await Until(() => trainer.FecWrites().Count == 1);
-        Assert.Equal(Track(3.0), trainer.FecWrites()[0]);
+        Assert.Equal(erg, trainer.FecWrites()[0]);
+
+        int before = trainer.NativeWritesHex().Count;
+        await app.WriteAsync(FecCodec.Tx, Track(3.0));
+        await Until(() => trainer.NativeWritesHex().Count > before);
+        Assert.Equal(2, trainer.FecWrites().Count);
+        Assert.Equal(Track(0), trainer.FecWrites()[1]);
+    }
+
+    [Fact]
+    public async Task A_fec_slope_is_rewritten_over_fec_when_the_native_channel_fails()
+    {
+        var (trainer, model, proxy, app) = await StartNativeAsync();
+        await using var _1 = proxy; await using var _2 = app;
+
+        model.Gear = 20;
+        trainer.FailZwiftWrites = true;
+        await app.WriteAsync(FecCodec.Tx, Track(3.0));
+        await Until(() => trainer.FecWrites().Count > 0);
+        Assert.True(FecCodec.TryParseTrack(trainer.FecWrites()[^1], out short grade, out _));
+        Assert.True(grade > 300);
     }
 
     [Fact]
