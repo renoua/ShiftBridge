@@ -2,7 +2,7 @@
 
 🇫🇷 [Version française](../fr/android.md) · [← Contents](index.md)
 
-The Android version works like the Windows one: same controllers, same buttons, same virtual shifting, same pages (Home, Devices, Buttons, Trainer, **App**, Settings). It needs Android 6.0 or later.
+The Android version works like the Windows one: same controllers, same buttons, same virtual shifting, same pages (Home, Devices, Buttons, Trainer, **App**, Settings). It needs Android 7.0 or later.
 
 ## First launch
 

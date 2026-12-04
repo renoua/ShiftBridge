@@ -1,6 +1,7 @@
 using ShiftBridge.Core.Localization;
 using System.Collections.Concurrent;
 using System.Threading.Channels;
+using ShiftBridge.Core;
 using ShiftBridge.Core.Config;
 using ShiftBridge.Core.Controllers;
 using ShiftBridge.Core.Gears;
@@ -75,6 +76,10 @@ public sealed class BridgeService : IAsyncDisposable
         {
             // Le modèle peut être précisé par un paquet suivant (OpenBikeControl) : l'interface doit alors se rafraîchir.
             bool changed = !_seen.TryGetValue(d.Address, out var old) || old.Kind != d.Kind;
+            // Appareils à adresse tournante : la liste ne doit pas grossir sans fin (les manettes en cours restent).
+            if (changed && _seen.Count > 200)
+                foreach (var address in _seen.Keys)
+                    if (!_controllers.ContainsKey(address)) _seen.TryRemove(address, out _);
             _seen[d.Address] = d;
             if (changed) DevicesChanged?.Invoke();
         };
@@ -431,10 +436,17 @@ public sealed class BridgeService : IAsyncDisposable
             foreach (var t in TransportsSnapshot()) t.SetBattery(lowest);
             if (pct < LowBatteryPercent && _lowBatteryAlerted.TryAdd(device.Address, 0))
                 Log?.Invoke(Loc.Fmt(Strings.Log_LowBattery, DisplayName(device), pct));
+            if (pct < LowBatteryPercent && Session.TryAlertBattery(device.AddressText))
+                LowBatteryAlert?.Invoke(DisplayName(device), pct);
             DevicesChanged?.Invoke();
         };
         c.Frame += m => Log?.Invoke(m);
         c.Log += m => Log?.Invoke(m);
+        if (c is BleButtonController button)
+        {
+            button.Refused += () => OnControllerRefused(button);
+            button.AlternativeServiceFound += () => _ = SwitchToObcAsync(button);
+        }
         if (_controllers.TryAdd(device.Address, c))
         {
             string key = device.AddressText;
@@ -452,6 +464,33 @@ public sealed class BridgeService : IAsyncDisposable
             // Deux annonces simultanées de la même manette : la seconde instance, jamais démarrée, est libérée.
             _ = c.DisposeAsync().AsTask();
         }
+    }
+
+    /// <summary>Appareil refusé (autre ShiftBridge) : oublié et jamais reconnecté tout seul pendant cette session.</summary>
+    private void OnControllerRefused(IController c)
+    {
+        _manuallyDisconnected[c.Info.AddressText] = 0;
+        ForgetKnown(c.Info.AddressText);
+        DevicesChanged?.Invoke();
+        EvaluateScan();
+    }
+
+    /// <summary>
+    /// Appareil reconnu à son seul nom (« Stages Bike… » : SB20) qui expose en fait OpenBikeControl (SB200) : recréé sous ce
+    /// modèle et mémorisé, au lieu d'échouer sans fin sur le service absent.
+    /// </summary>
+    private async Task SwitchToObcAsync(IController old)
+    {
+        try
+        {
+            if (!_controllers.TryRemove(new KeyValuePair<BleDeviceId, IController>(old.Info.Address, old))) return;
+            await old.DisposeAsync();
+            if (_disposed) return;
+            var device = new DiscoveredController(old.Info.Address, old.Info.Name, ControllerKind.ObcDevice, old.Info.Rssi);
+            _seen[device.Address] = device;
+            Connect(device);
+        }
+        catch (Exception ex) { Log?.Invoke($"{old.Info.Name} : passage en OpenBikeControl impossible ({ex.Message})"); }
     }
 
     private IController? CreateController(DiscoveredController device)
@@ -534,6 +573,15 @@ public sealed class BridgeService : IAsyncDisposable
 
     /// <summary>Seuil (en %) sous lequel une manette est signalée en batterie faible.</summary>
     public const int LowBatteryPercent = 15;
+    /// <summary>Compteurs de la séance en cours (Accueil).</summary>
+    public SessionStats Session { get; } = new();
+    /// <summary>Nom et pourcentage d'une manette passée sous le seuil : une fois par séance et par appareil.</summary>
+    public event Action<string, int>? LowBatteryAlert;
+    /// <summary>À appeler une fois par seconde : puissance du trainer pour la moyenne de la séance.</summary>
+    public void SampleSession()
+    {
+        if (TrainerPowerW is { } watts) Session.AddPower(watts, DateTime.UtcNow);
+    }
     private readonly ConcurrentDictionary<BleDeviceId, byte> _lowBatteryAlerted = new();
 
     /// <summary>Nom à afficher : le nom donné par l'utilisateur, sinon celui annoncé en Bluetooth.</summary>
@@ -789,6 +837,10 @@ public sealed class BridgeService : IAsyncDisposable
     public bool TrainerProxyHasApp => _proxy?.HasClient == true;
     /// <summary>Rapport de compatibilité du trainer relayé (null sans proxy).</summary>
     public string? TrainerCompatibilityReport => _proxy?.CompatibilityReport;
+    /// <summary>Ce que le trainer relayé permet (null sans proxy ou tant qu'il démarre).</summary>
+    public TrainerCompatibility? TrainerCompatibility => _proxy is { CompatibilityReport: not null } p
+        ? new TrainerCompatibility(p.Control, p.Features, p.OffersZwiftShifting, p.NativeActive, p.SkippedServices)
+        : null;
     public double TrainerSpeedMs => _proxy?.LastSpeedMs ?? 0;
     public int? TrainerPowerW => _proxy?.LastPowerW;
     public double? TrainerCadenceRpm => _proxy?.LastCadenceRpm;
@@ -1090,9 +1142,10 @@ public sealed class BridgeService : IAsyncDisposable
                 var relocator = new DirConRelocator(d.Host, d.Port, Config.TrainerWifiName, d.Txt ?? Config.TrainerTxt,
                     ConnectDirConAsync, FindTrainersAsync);
                 relocator.Log += m => Log?.Invoke($"[Trainer] {m}");
+                _describedRelocator = relocator;
                 relocator.Moved += (host, port) =>
                 {
-                    Config.TrainerHost = host; Config.TrainerPort = port;
+                    lock (Config.SyncRoot) { Config.TrainerHost = host; Config.TrainerPort = port; }
                     // Pendant la première connexion, _proxyEndpoint n'est pas encore posé : voir StartTrainerProxyCoreAsync.
                     if (_proxyEndpoint is TrainerEndpoint.DirCon current) _proxyEndpoint = current with { Host = host, Port = port };
                     TrainerAddressChanged?.Invoke(host, port);
@@ -1149,6 +1202,15 @@ public sealed class BridgeService : IAsyncDisposable
 
     public LinkState? TrainerLinkState => _trainerLink?.State;
     public int TrainerReconnectCount => _trainerLink?.ReconnectCount ?? 0;
+    /// <summary>Début de la coupure du trainer en cours ; null s'il est connecté.</summary>
+    public DateTime? TrainerReconnectingSince => _trainerLink?.ReconnectingSince;
+    /// <summary>Essais de reconnexion infructueux depuis le début de la coupure.</summary>
+    public int TrainerFailedAttempts => _trainerLink?.FailedAttempts ?? 0;
+    /// <summary>Résultat de la dernière recherche mDNS du trainer Wi-Fi pendant une coupure.</summary>
+    public RelocateOutcome TrainerSearchOutcome => _relocator?.LastOutcome ?? RelocateOutcome.None;
+    /// <summary>Trainer en cours de reconnexion : essayer tout de suite.</summary>
+    public void RetryTrainerNow() => _trainerLink?.RetryNow();
+    private DirConRelocator? _relocator, _describedRelocator;
     public bool TrainerScanning => _trainerScanner.IsScanning;
     public IReadOnlyCollection<DiscoveredBleTrainer> BleTrainers => _bleTrainers.Values.OrderBy(t => t.Name).ToList();
     public event Action? TrainerChanged;
@@ -1204,9 +1266,11 @@ public sealed class BridgeService : IAsyncDisposable
         }
 
         var link = new ReconnectingTrainerLink(factory);
+        _relocator = endpoint is TrainerEndpoint.DirCon ? _describedRelocator : null;
+        link.ReconnectFailed += () => TrainerChanged?.Invoke();
         link.Log += m => Log?.Invoke($"[Trainer] {m}");
         link.StateChanged += _ => TrainerChanged?.Invoke();
-        link.Reconnected += () => TrainerChanged?.Invoke();
+        link.Reconnected += () => { Session.AddReconnection(); TrainerChanged?.Invoke(); };
         DirConTrainerProxy? proxy = null;
         try
         {
@@ -1250,7 +1314,7 @@ public sealed class BridgeService : IAsyncDisposable
     private async Task StopTrainerProxyCoreAsync()
     {
         var proxy = _proxy; var link = _trainerLink;
-        _proxy = null; _trainerLink = null; _proxyEndpoint = null;
+        _proxy = null; _trainerLink = null; _proxyEndpoint = null; _relocator = null;
         lock (_dispatchLock) _mapping.AlwaysAllowed = NoActions;
         // Selon l'état annoncé, et non la présence du proxy : après un redémarrage cardio raté, le proxy est déjà null mais
         // l'appli garde le dernier « Gear Set » reçu.
@@ -1284,7 +1348,9 @@ public sealed class BridgeService : IAsyncDisposable
     {
         string where = change == GearChange.Changed && ProxyShifts ? ", proxy trainer" : "";
         string gearSet = reported ? ", Gear Set envoyé" : "";
-        Log?.Invoke($"{label} : {id} {before}→{after} ({change}{where}{gearSet})");
+        // « Gear Set » part vers l'appli même trainer coupé : dire que la résistance, elle, attend son retour.
+        string pending = where.Length > 0 && TrainerLinkState == LinkState.Reconnecting ? ", trainer déconnecté : appliqué à la reconnexion" : "";
+        Log?.Invoke($"{label} : {id} {before}→{after} ({change}{where}{pending}{gearSet})");
     }
 
     // ---------- Flux principal ----------
@@ -1416,6 +1482,7 @@ public sealed class BridgeService : IAsyncDisposable
         GearChange change;
         int before, after;
         lock (_gearLock) { before = Gear.Gear; change = Gear.Apply(id, target); after = Gear.Gear; }
+        if (change == GearChange.Changed) Session.AddShift(DateTime.UtcNow);
         LastGearChange = change;
         if (change != GearChange.None) GearChanged?.Invoke();
         bool reported = change == GearChange.Changed && OnGearChanged(logReport: false);
@@ -1541,24 +1608,13 @@ public sealed class BridgeService : IAsyncDisposable
                 foreach (var m in ObcMessages.EncodeButtonState([(action, (byte)1)])) _outbox.Writer.TryWrite(m);
             }
         }
+        if (change == GearChange.Changed) Session.AddShift(DateTime.UtcNow);
         LastGearChange = change;
         if (change != GearChange.None) GearChanged?.Invoke();
         bool reported = change == GearChange.Changed && OnGearChanged(logReport: false);
         LogGearChange("Vitesse (répétition)", action, before, after, change, reported);
         _ = BuzzAsync(change, source);
         return change == GearChange.Changed;
-    }
-
-    /// <summary>
-    /// Envoie un appui bref d'une action OBC aux applications, sans passer par les manettes.
-    /// Permet de vérifier la partie « ShiftBridge → appli » indépendamment des manettes.
-    /// </summary>
-    public async Task SendTestActionAsync(ObcButtonId id)
-    {
-        Log?.Invoke($"Test : → OBC {id}");
-        foreach (var m in ObcMessages.EncodeButtonState([(id, (byte)1)])) _outbox.Writer.TryWrite(m);
-        await Task.Delay(100);
-        foreach (var m in ObcMessages.EncodeButtonState([(id, (byte)0)])) _outbox.Writer.TryWrite(m);
     }
 
     private async Task SendLoopAsync()

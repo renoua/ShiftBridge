@@ -52,6 +52,8 @@ The last step of the assistant shows two indicators that turn green as soon as t
 
 ## During the ride
 
+- Under the gear, the **Session** line sums up the duration, gear changes, trainer reconnections and average power (while pedalling). After 30 minutes of nothing, a new session starts.
+- A controller under 15% battery is reported **once per session**: notification on Android, balloon on Windows, menu bar menu on macOS.
 - **Home** shows the virtual gear (for example `12 / 24`), the ratio, and the state of the controllers, trainer, heart rate and app.
 - A **"Step x of 3"** banner reminds you what is missing; **Hide** dismisses it. A **To check** list reports problems (locked controller, low battery, no app using the trainer…) with a button to fix them.
 - On Windows, the **gear can be shown over the game**: see [Settings](settings.md#gear-overlay-windows).

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using ShiftBridge.Core.DirCon;
 using ShiftBridge.Core.Trainer;
+using ShiftBridge.Core.Zwift;
 using ShiftBridge.Platform.Obc;
 using ShiftBridge.Platform.Sensors;
 
@@ -82,6 +83,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     /// <summary>Rapport de compatibilité du trainer (services, capacités, pilotage), établi au démarrage : repris par le rapport de diagnostic.</summary>
     public string? CompatibilityReport { get; private set; }
+    /// <summary>Services du trainer non présentés à l'appli (UUID courts).</summary>
+    public IReadOnlyList<string> SkippedServices { get; private set; } = [];
+    /// <summary>Le trainer expose le service de virtual shifting de Zwift (qu'il soit utilisé ou non).</summary>
+    public bool OffersZwiftShifting { get; private set; }
     private volatile bool _enabled = true; // lu sur les fils des notifications et de l'appli, écrit par l'interface
 
     /// <summary>
@@ -111,6 +116,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     private readonly SemaphoreSlim _nativeGate = new(1, 1);
     private bool _nonSimTargetActive;   // la dernière cible de l'appli n'est pas une simulation (ERG…)
     private long _lastNativeLogTick;
+    private double _lastLoggedGrade = double.NaN, _lastLoggedRatio;
+    private const long NativeLogReminderMs = 5 * 60_000;
+    /// <summary>Une pente a été envoyée hors canal natif pendant que celui-ci attendait d'être rouvert : à neutraliser.</summary>
+    private volatile bool _slopeWhileNativeDown;
     public int Port { get; private set; }
     public bool HasClient { get { lock (_lock) return _clients.Count > 0; } }
     public double LastSpeedMs { get { lock (_state) return _lastSpeedMs; } }
@@ -183,9 +192,17 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
         // 2) Capacités du trainer : avertir si la simulation n'est pas déclarée (le virtual shifting en dépend).
         await ReadFeaturesAsync();
+        SkippedServices = [.. skipped.Select(s => TrainerReport.ShortUuid(s))];
+        OffersZwiftShifting = upstreamServices.Any(ZwiftTrainerCodec.IsZwiftService);
         CompatibilityReport = TrainerReport.Build(_trainerLabel, _transportLabel, _tree, Features, skipped, Control);
         Log?.Invoke(CompatibilityReport);
-        if (SynthFtms) AddSyntheticFtms();
+        if (SynthFtms)
+        {
+            await ReadProbeAsync();
+            AddSyntheticFtms();
+        }
+        // L'arbre ne change plus à partir d'ici : l'appli interroge ces caractéristiques plusieurs fois par seconde.
+        _known = [.. _tree.Values.SelectMany(c => c).Select(c => c.Uuid)];
         if (Control == TrainerControl.None)
             Log?.Invoke("ATTENTION : ce trainer n'expose ni FTMS ni FE-C : ShiftBridge ne peut pas régler sa résistance. " +
                         "Le virtual shifting est inopérant ; les vitesses sont laissées à l'appli. Connectez l'appli directement au trainer.");
@@ -263,10 +280,36 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             {
                 await Task.Delay(LatencyReportInterval, ct);
                 if (Latency.TakeSummary() is { } line) Log?.Invoke(line);
-                if (BikeData.TakeSummary(Environment.TickCount64, verbose: LogWire) is { } flow) Log?.Invoke(flow);
+                // Liaison coupée : elle le journalise elle-même, inutile de répéter qu'aucune mesure n'arrive.
+                if (_upstream.IsConnected && BikeData.TakeSummary(Environment.TickCount64, verbose: LogWire) is { } flow) Log?.Invoke(flow);
             }
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// Trainer FE-C : aucune lecture n'a lieu au démarrage, le chien de garde de la liaison n'aurait donc rien à sonder quand le
+    /// trainer se tait (veille) et couperait la liaison toutes les 12 s. On lit une fois une caractéristique (fabricant de
+    /// préférence).
+    /// </summary>
+    private async Task ReadProbeAsync()
+    {
+        var manufacturer = FtmsCodec.BaseUuid(0x2A29);
+        var readable = _tree.Values.SelectMany(c => c)
+            .Where(c => (c.Props & DirConProps.Read) != 0 && !IsInjected(c.Uuid))
+            .Select(c => c.Uuid)
+            .OrderByDescending(u => u == manufacturer)
+            .Take(3);
+        foreach (var uuid in readable)
+        {
+            try
+            {
+                var data = await _upstream.ReadAsync(uuid);
+                lock (_state) _readCache[uuid] = data;
+                return;
+            }
+            catch (Exception ex) { Log?.Invoke($"Lecture de {uuid} impossible : {ex.Message}"); }
+        }
     }
 
     private async Task ReadFeaturesAsync()
@@ -316,15 +359,14 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     private int _bypassWarned;
 
     /// <summary>
-    /// L'appli pilote le trainer par un canal que le proxy relaie sans le réécrire (Wahoo propriétaire, FE-C alors que FTMS
-    /// pilote) : le virtual shifting est contourné. Signalé une fois, pour expliquer « les vitesses ne changent rien ».
+    /// L'appli pilote le trainer par un canal que le proxy relaie sans le réécrire (Wahoo propriétaire) : le virtual shifting
+    /// est contourné. Signalé une fois, pour expliquer « les vitesses ne changent rien ».
     /// </summary>
     private void WarnIfBypassingShifting(Guid ch)
     {
         if (!Enabled || NativeActive) return;
-        bool bypass = ch == WahooTrainerControl || (ch == FecCodec.Tx && Control == TrainerControl.Ftms);
-        if (!bypass || Interlocked.Exchange(ref _bypassWarned, 1) != 0) return;
-        Log?.Invoke($"ATTENTION : l'appli pilote le trainer par {(ch == WahooTrainerControl ? "le canal Wahoo propriétaire" : "le canal FE-C")}, " +
+        if (ch != WahooTrainerControl || Interlocked.Exchange(ref _bypassWarned, 1) != 0) return;
+        Log?.Invoke("ATTENTION : l'appli pilote le trainer par le canal Wahoo propriétaire, " +
                     "que ShiftBridge relaie sans le modifier : le virtual shifting est sans effet. Dans l'appli, choisissez le " +
                     "contrôle FTMS du trainer, ou désactivez le relais complet (page Trainer, options avancées).");
     }
@@ -379,7 +421,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     /// </summary>
     public Task ReapplyAsync()
     {
-        if (!Enabled) return Task.CompletedTask;
+        // Liaison coupée : rien à envoyer, la reconnexion rejoue la simulation avec le rapport du moment.
+        if (!Enabled || !_upstream.IsConnected) return Task.CompletedTask;
 
         // Mode natif : le trainer applique le rapport. On lui envoie le nouveau rapport de la table, même sans simulation en cours
         // (il le retient pour la suite) ; la résistance suit sans toucher à la commande FTMS de l'appli.
@@ -389,7 +432,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             return Task.CompletedTask;
         }
 
-        if (Control == TrainerControl.FeC) return ReapplyFecAsync();
+        if (AppDrivesFec) return ReapplyFecAsync();
         if (_arbiter is null || !_tracker.CanReapplySimulation) return Task.CompletedTask;
         var sim = _tracker.LastTarget;
         if (sim is not null) _arbiter.SubmitFromProxy(Adjust(sim));
@@ -398,9 +441,20 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     // ---------- FE-C ----------
 
+    /// <summary>La résistance est demandée en FE-C : trainer sans FTMS, ou appli qui écrit des pages FE-C à un trainer FTMS.</summary>
+    private bool AppDrivesFec
+    {
+        get
+        {
+            if (Control == TrainerControl.FeC) return true;
+            lock (_state) return _fecLastTarget != 0;
+        }
+    }
+
     /// <summary>Page 0x33 à envoyer au trainer pour le rapport courant (pente seule : la norme FE-C met la traînée ailleurs).</summary>
     private byte[] AdjustFec(byte[] track)
     {
+        if (_native is not null) _slopeWhileNativeDown = true;
         if (!TryBuildFecSimulation(track, out var sim)) return track;
         short grade = sim.GradeRaw;
         double speed;
@@ -636,6 +690,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
     private byte[] Adjust(byte[] cp)
     {
         if (!FtmsCodec.TryParseSimulation(cp, out var sim)) return cp;
+        if (_native is not null) _slopeWhileNativeDown = true;
         double speed;
         lock (_state) { speed = _lastSpeedMs; _speedAtLastAdjust = speed; _lastAdjustTick = Environment.TickCount64; }
         var adjusted = _model.AdjustSimulation(sim, speed);
@@ -703,8 +758,10 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     private void OnNativeFailed()
     {
-        Log?.Invoke("Canal natif Zwift perdu : repli sur la mise à l'échelle FTMS.");
         NativeStateChanged?.Invoke();
+        // Liaison coupée : ce n'est pas le canal qui est en cause ; il sera rouvert à la reconnexion.
+        if (!_upstream.IsConnected) return;
+        Log?.Invoke("Canal natif Zwift perdu : repli sur la mise à l'échelle FTMS.");
         // Au mieux : si la liaison vit encore (écriture simplement en retard), le trainer doit lâcher son rapport natif, sinon
         // il l'appliquerait en plus de la pente mise à l'échelle par FTMS.
         if (_native is { } n) _ = n.ReleaseAsync();
@@ -736,7 +793,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         {
             await DisposeNativeAsync(release: false);
             await TryStartNativeAsync();
-            if (Control == TrainerControl.FeC) { await HandOverFecToNativeAsync(); }
+            if (AppDrivesFec) { await HandOverFecToNativeAsync(); }
             else if (NativeActive && _arbiter is not null && _tracker.CanReapplySimulation && _tracker.LastTarget is { } sim)
             {
                 // Le trainer garde la dernière commande FTMS ajustée : on la neutralise (pente 0) avant que le natif ne reprenne.
@@ -784,7 +841,7 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             Enabled = false;
             await DisposeNativeAsync(release: true);
             NativeStateChanged?.Invoke();
-            if (Control == TrainerControl.FeC)
+            if (AppDrivesFec)
             {
                 byte[]? track; byte target;
                 lock (_state) { track = _fecAppTrack; target = _fecLastTarget; }
@@ -827,18 +884,41 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             return;
         }
         NativeStateChanged?.Invoke();
+        await NeutraliseSlopeAsync();
         await n.SendGearAsync(CurrentRatio());
         SimulationParams? sim; byte fecTarget; lock (_state) { sim = _appSim; fecTarget = _fecLastTarget; }
         bool simulating = fecTarget != 0 ? fecTarget == FecCodec.PageTrackResistance : _tracker.CanReapplySimulation;
         if (simulating && sim is { } s) await n.SendSimulationAsync(s);
     }
 
+    /// <summary>
+    /// L'appli a envoyé une pente pendant que le canal natif se rouvrait : le trainer la garde (réécrite pour le rapport) et
+    /// appliquerait le rapport une seconde fois en natif. On la remet à zéro, comme à l'activation du mode natif.
+    /// </summary>
+    private async Task NeutraliseSlopeAsync()
+    {
+        if (!_slopeWhileNativeDown) return;
+        _slopeWhileNativeDown = false;
+        if (AppDrivesFec)
+        {
+            byte[]? track; byte target;
+            lock (_state) { track = _fecAppTrack; target = _fecLastTarget; }
+            if (track is null || target != FecCodec.PageTrackResistance) return;
+            try { await WriteFecAsync(FecCodec.WithGrade(track, 0)); }
+            catch (Exception ex) { Log?.Invoke($"FE-C : pente non neutralisée ({ex.Message})"); }
+        }
+        else if (_arbiter is not null && _tracker.CanReapplySimulation && _tracker.LastTarget is { } sim)
+            _arbiter.SubmitProxySequence([FtmsCodec.WithGrade(sim, 0)]);
+    }
+
     /// <summary>Après une reconnexion le contrôle FTMS est perdu : on rejoue ce que l'appli avait demandé.</summary>
     private void OnUpstreamReconnected()
     {
-        if (Control == TrainerControl.FeC) { _ = ReplayFecThenNativeAsync(); return; }
+        BikeData.RestartSilence(Environment.TickCount64);
+        if (AppDrivesFec) { _slopeWhileNativeDown = false; _ = ReplayFecThenNativeAsync(); return; }
         if (_arbiter is null) return;
         var sequence = _tracker.ReplaySequence(cp => Enabled ? Adjust(cp) : cp);
+        _slopeWhileNativeDown = false; // la simulation adaptée ci-dessus n'est pas envoyée en natif (retirée juste après)
         if (_native is not null)
         {
             // En natif la simulation ne passe pas par FTMS : on ne rejoue que le contrôle, le démarrage et les autres cibles (ERG…).
@@ -1102,7 +1182,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
                     return SynthFtms ? await HandleSyntheticControlPointAsync(client, p, ch, value)
                         : await HandleControlPointWriteAsync(client, p, ch, value);
                 if (SynthFtms && IsSynthetic(ch)) return DirConPacket.Error(p.Id, p.Sequence, DirConResponse.OperationNotSupported);
-                if (ch == FecCodec.Tx && (Control == TrainerControl.FeC || NativeActive)) return await HandleFecWriteAsync(p, ch, value);
+                // Virtual shifting actif : les pages FE-C de l'appli passent par la réécriture, même vers un trainer FTMS.
+                if (ch == FecCodec.Tx && (Control == TrainerControl.FeC || NativeActive || Enabled)) return await HandleFecWriteAsync(p, ch, value);
                 WarnIfBypassingShifting(ch);
 
                 try { await _upstream.WriteAsync(ch, value); }
@@ -1136,7 +1217,11 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
         lock (_state)
         {
             wasNonSimTarget = _nonSimTargetActive;
-            if (value.Length > 0 && FtmsCodec.IsTargetCommand(value[0])) _nonSimTargetActive = !isSim;
+            if (value.Length > 0 && FtmsCodec.IsTargetCommand(value[0]))
+            {
+                _nonSimTargetActive = !isSim;
+                _fecLastTarget = 0; _fecModeMessage = null; // l'appli est repassée en FTMS : ses pages FE-C sont périmées
+            }
         }
 
         client.BeginAck(); // la réponse du trainer ne doit pas dépasser notre acquittement
@@ -1177,7 +1262,8 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
             : DirConPacket.Error(p.Id, p.Sequence, DirConResponse.WriteFailed);
     }
 
-    private bool IsKnown(Guid ch) => _tree.Values.Any(c => c.Any(x => x.Uuid == ch));
+    private HashSet<Guid> _known = [];
+    private bool IsKnown(Guid ch) => _known.Contains(ch);
 
     private static readonly HashSet<Guid> SyntheticCharacteristics = [.. FecFtmsBridge.Characteristics().Select(c => c.Uuid)];
     private static bool IsSynthetic(Guid ch) => SyntheticCharacteristics.Contains(ch);
@@ -1187,10 +1273,18 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     private void LogNativeSimulation(SimulationParams sim)
     {
+        // L'appli renvoie la même pente toutes les quelques secondes : seules les nouveautés sont journalisées.
         long now = Environment.TickCount64;
-        if (now - Interlocked.Read(ref _lastNativeLogTick) < 2000) return;
-        Interlocked.Exchange(ref _lastNativeLogTick, now);
-        Log?.Invoke($"Mode natif : simulation de l'appli transmise au trainer (pente {sim.GradePercent:0.0} %), rapport {CurrentRatio():0.00}");
+        double ratio = CurrentRatio();
+        lock (_state)
+        {
+            long since = now - _lastNativeLogTick;
+            bool changed = Math.Abs(sim.GradePercent - _lastLoggedGrade) >= 0.1 - 1e-9 || Math.Abs(ratio - _lastLoggedRatio) > 1e-9
+                           || double.IsNaN(_lastLoggedGrade);
+            if (_lastNativeLogTick != 0 && (since < 2000 || !changed && since < NativeLogReminderMs)) return;
+            _lastNativeLogTick = now; _lastLoggedGrade = sim.GradePercent; _lastLoggedRatio = ratio;
+        }
+        Log?.Invoke($"Mode natif : simulation de l'appli transmise au trainer (pente {sim.GradePercent:0.0} %), rapport {ratio:0.00}");
     }
 
     public async ValueTask DisposeAsync()

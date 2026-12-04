@@ -7,7 +7,7 @@ public enum LinkState { Connecting, Connected, Reconnecting, Failed }
 
 /// <summary>
 /// Enveloppe une liaison trainer pour qu'elle survive aux coupures (fréquentes en Bluetooth) :
-///  - reconnexion automatique avec attente croissante (1 s → 15 s) ;
+///  - reconnexion automatique avec attente croissante (1 s → 15 s, puis 60 s après 2 min d'échecs) ;
 ///  - arbre de services FIGÉ à la première découverte : après reconnexion l'appli voit exactement le même trainer ;
 ///  - abonnements aux notifications rétablis à chaque reconnexion ;
 ///  - chien de garde : si aucune notification n'arrive pendant <c>silenceTimeout</c> alors qu'on est abonné, la liaison est
@@ -28,11 +28,21 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
     private ITrainerLink? _inner;
     private bool _reconnecting;
     private long _lastNotificationTick;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private readonly TimeSpan _slowAfter;
+    private readonly TimeSpan _slowDelay;
+    private readonly TimeSpan _summaryInterval;
+    private DateTime? _reconnectingSince;
+    private int _failedAttempts;
+    private CancellationTokenSource? _wait; // attente entre deux essais, interrompue par RetryNow
 
     public ReconnectingTrainerLink(Func<CancellationToken, Task<ITrainerLink>> factory,
-        TimeSpan? initialDelay = null, TimeSpan? maxDelay = null, TimeSpan? silenceTimeout = null)
+        TimeSpan? initialDelay = null, TimeSpan? maxDelay = null, TimeSpan? silenceTimeout = null,
+        TimeSpan? slowAfter = null, TimeSpan? slowDelay = null, TimeSpan? summaryInterval = null)
     {
+        _slowAfter = slowAfter ?? TimeSpan.FromMinutes(2);
+        _slowDelay = slowDelay ?? TimeSpan.FromSeconds(60);
+        _summaryInterval = summaryInterval ?? TimeSpan.FromMinutes(5);
         _factory = factory;
         _initialDelay = initialDelay ?? TimeSpan.FromSeconds(1);
         _maxDelay = maxDelay ?? TimeSpan.FromSeconds(15);
@@ -42,6 +52,21 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
     public LinkState State { get; private set; } = LinkState.Connecting;
     public int ReconnectCount { get; private set; }
     public bool IsConnected { get { lock (_lock) return State == LinkState.Connected && _inner?.IsConnected == true; } }
+    /// <summary>Début de la coupure en cours ; null quand la liaison est établie.</summary>
+    public DateTime? ReconnectingSince { get { lock (_lock) return _reconnectingSince; } }
+    /// <summary>Essais de reconnexion infructueux depuis le début de la coupure en cours.</summary>
+    public int FailedAttempts { get { lock (_lock) return _failedAttempts; } }
+    /// <summary>Levé après chaque essai de reconnexion infructueux (l'interface met à jour la durée et le nombre d'essais).</summary>
+    public event Action? ReconnectFailed;
+
+    /// <summary>Coupure en cours : tente la reconnexion tout de suite, sans attendre l'essai suivant.</summary>
+    public void RetryNow()
+    {
+        lock (_lock)
+        {
+            try { _wait?.Cancel(); } catch (ObjectDisposedException) { }
+        }
+    }
 
     public event Action<Guid, byte[]>? Notification;
     public event Action? Disconnected;
@@ -140,6 +165,15 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
 
     private void OnInnerLog(string m) => Log?.Invoke(m);
 
+    // Un gestionnaire qui lève ne doit jamais arrêter la reconnexion (la liaison ne reviendrait plus).
+    private void Say(string message) { try { Log?.Invoke(message); } catch { } }
+
+    private void Raise(Action? handlers, string what)
+    {
+        try { handlers?.Invoke(); }
+        catch (Exception ex) { Say($"Trainer : erreur après {what} ({ex.Message})"); }
+    }
+
     private void OnInnerDisconnected()
     {
         if (_disposed) return;
@@ -187,10 +221,12 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
         {
             if (_reconnecting || _disposed) return;
             _reconnecting = true;
+            _reconnectingSince = DateTime.Now;
+            _failedAttempts = 0;
         }
-        Log?.Invoke($"Liaison trainer perdue ({reason}) : reconnexion…");
+        Say($"Liaison trainer perdue ({reason}) : reconnexion…");
         SetState(LinkState.Reconnecting);
-        Dropped?.Invoke();
+        Raise(Dropped, "la coupure");
         _ = ReconnectLoopAsync();
     }
 
@@ -202,11 +238,12 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
 
         var delay = _initialDelay;
         var ct = _cts.Token;
+        long start = Environment.TickCount64, lastReport = start;
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(delay, ct);
+                await WaitBeforeRetryAsync(delay, ct);
                 var next = await _factory(ct);
                 if (_disposed) { try { await next.DisposeAsync(); } catch { } return; } // arrêt pendant la connexion : ne pas laisser fuir la liaison
                 // Coupure de la NOUVELLE liaison pendant la restauration : son signal passe par OnInnerDisconnected, ignoré
@@ -222,14 +259,14 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
                 lock (_lock)
                 {
                     closed = _disposed;
-                    if (!closed) { _inner = next; _reconnecting = false; ReconnectCount++; }
+                    if (!closed) { _inner = next; _reconnecting = false; _reconnectingSince = null; _failedAttempts = 0; ReconnectCount++; }
                 }
                 next.Disconnected -= OnDropped;
                 if (closed) { Detach(next); try { await next.DisposeAsync(); } catch { } return; }
                 Interlocked.Exchange(ref _lastNotificationTick, Environment.TickCount64);
                 SetState(LinkState.Connected);
-                Log?.Invoke($"Trainer reconnecté (reconnexion n°{ReconnectCount})");
-                Reconnected?.Invoke();
+                Say($"Trainer reconnecté (reconnexion n°{ReconnectCount})");
+                Raise(Reconnected, "la reconnexion");
                 // Coupure survenue pendant que _reconnecting était encore vrai : son signal a été ignoré, on la traite ici.
                 if (dropped.Task.IsCompleted || !next.IsConnected) BeginReconnect("liaison perdue juste après la reconnexion");
                 return;
@@ -238,10 +275,36 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
-                Log?.Invoke($"Reconnexion au trainer impossible : {ex.Message} (nouvel essai dans {delay.TotalSeconds:0.#} s)");
-                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, _maxDelay.TotalMilliseconds));
+                int attempts;
+                lock (_lock) attempts = ++_failedAttempts;
+                long now = Environment.TickCount64;
+                // Trainer absent depuis longtemps : essais espacés.
+                var slow = _slowDelay > _maxDelay ? _slowDelay : _maxDelay;
+                bool slowDown = now - start >= _slowAfter.TotalMilliseconds && delay < slow;
+                delay = now - start >= _slowAfter.TotalMilliseconds
+                    ? slow
+                    : TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, _maxDelay.TotalMilliseconds));
+                // Une ligne au premier échec, puis un résumé de temps en temps : pas des centaines de fois la même chose.
+                if (attempts == 1)
+                    Say($"Reconnexion au trainer impossible : {ex.Message} (nouvel essai dans {delay.TotalSeconds:0.#} s)");
+                else if (slowDown || now - lastReport >= _summaryInterval.TotalMilliseconds)
+                {
+                    lastReport = now;
+                    Say($"Trainer toujours injoignable : {attempts} essais depuis {ReconnectingSince:HH:mm}, dernière erreur : {ex.Message} " +
+                        $"(essai toutes les {delay.TotalSeconds:0.#} s)");
+                }
+                Raise(ReconnectFailed, "un essai de reconnexion");
             }
         }
+    }
+
+    private async Task WaitBeforeRetryAsync(TimeSpan delay, CancellationToken ct)
+    {
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lock (_lock) _wait = wait;
+        try { await Task.Delay(delay, wait.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { } // RetryNow
+        finally { lock (_lock) _wait = null; }
     }
 
     /// <summary>
@@ -270,7 +333,8 @@ public sealed class ReconnectingTrainerLink : IReconnectingLink
     private void SetState(LinkState s)
     {
         lock (_lock) { if (State == s) return; State = s; }
-        StateChanged?.Invoke(s);
+        try { StateChanged?.Invoke(s); }
+        catch (Exception ex) { Say($"Trainer : erreur au changement d'état ({ex.Message})"); }
     }
 
     public async ValueTask DisposeAsync()

@@ -60,8 +60,30 @@ public sealed class DesktopShell : IDisposable
             activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) ShowMain(); };
 
         vm.PropertyChanged += OnViewModelChanged;
+        vm.LowBatteryAlert += ShowAlert;
         Refresh();
         SyncOverlay();
+    }
+
+    private NativeMenuItem? _alert;
+
+    /// <summary>
+    /// Batterie faible : pas de bulle de notification dans la barre des menus, le message est placé en tête du menu et dans
+    /// l'infobulle, jusqu'au clic dessus (qui ouvre la fenêtre).
+    /// </summary>
+    private void ShowAlert(string message)
+    {
+        if (_disposed || _tray.Menu is not { } menu) return;
+        if (_alert is not null) menu.Items.Remove(_alert);
+        _alert = Item("⚠ " + message, () =>
+        {
+            if (_alert is not null) menu.Items.Remove(_alert);
+            _alert = null;
+            Refresh();
+            ShowMain();
+        });
+        menu.Items.Insert(0, _alert);
+        Refresh();
     }
 
     private static NativeMenuItem Item(string header, Action click)
@@ -93,6 +115,7 @@ public sealed class DesktopShell : IDisposable
             case nameof(MainViewModel.ProxyActive):
             case nameof(MainViewModel.OverlayGear):
             case nameof(MainViewModel.OverlayDetail):
+            case nameof(MainViewModel.IsTrainerLost):
                 Refresh();
                 break;
         }
@@ -106,7 +129,7 @@ public sealed class DesktopShell : IDisposable
         _overlay.IsChecked = _vm.ShowOverlay;
         _lock.IsChecked = _vm.OverlayLocked;
         _lock.IsEnabled = _vm.ShowOverlay;
-        _tray.ToolTipText = $"ShiftBridge · {_vm.OverlayGear} {_vm.OverlayDetail}";
+        _tray.ToolTipText = _alert is null ? _vm.TrayTooltip : $"{_vm.TrayTooltip}\n{_alert.Header}";
         if (_vm.OverlayGear != _iconGear)
         {
             _iconGear = _vm.OverlayGear;
@@ -152,6 +175,7 @@ public sealed class DesktopShell : IDisposable
         if (_disposed) return;
         _disposed = true;
         _vm.PropertyChanged -= OnViewModelChanged;
+        _vm.LowBatteryAlert -= ShowAlert;
         _overlayWindow?.Close();
         _overlayWindow = null;
         _tray.IsVisible = false;

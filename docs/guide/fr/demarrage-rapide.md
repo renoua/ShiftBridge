@@ -52,6 +52,8 @@ La dernière étape de l'assistant montre deux voyants qui passent au vert dès 
 
 ## Pendant la sortie
 
+- Sous la vitesse, la ligne **Séance** résume la durée, les changements de vitesse, les reconnexions du trainer et la puissance moyenne (en pédalant). Après 30 minutes sans rien, une nouvelle séance commence.
+- Une manette sous 15 % de batterie est signalée **une fois par séance** : notification sous Android, bulle de notification sous Windows, menu de la barre des menus sous macOS.
 - L'**Accueil** affiche la vitesse virtuelle (par exemple `12 / 24`), le rapport, et l'état des manettes, du trainer, du cardio et de l'application.
 - Un bandeau **« Étape x sur 3 »** rappelle ce qui manque ; **Masquer** l'écarte. Une liste **À vérifier** signale les problèmes (manette verrouillée, batterie faible, aucune appli connectée au trainer…) avec un bouton pour les régler.
 - Sous Windows, la **vitesse peut s'afficher par-dessus le jeu** : voir [Réglages](reglages.md#superposition-de-la-vitesse-windows).

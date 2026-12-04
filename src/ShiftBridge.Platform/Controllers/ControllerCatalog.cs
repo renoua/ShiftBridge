@@ -28,6 +28,9 @@ public static partial class ControllerCatalog
     public static DiscoveredController? Detect(BleAdvertisement adv) =>
         Match(adv) is { } m ? new DiscoveredController(adv.Address, m.Name, m.Kind, adv.Rssi) : null;
 
+    /// <summary>Annonce de ShiftBridge lui-même : jamais une manette. (Sous un autre nom, il est reconnu à la connexion.)</summary>
+    internal static bool IsOurName(string name) => name.StartsWith("ShiftBridge", StringComparison.OrdinalIgnoreCase);
+
     private static (ControllerKind Kind, string Name)? Match(BleAdvertisement adv)
     {
         string name = (adv.LocalName ?? "").Trim();
@@ -38,7 +41,7 @@ public static partial class ControllerCatalog
             return (ControllerKind.WheeltopEds, $"Wheeltop EDS {wheeltopType} {suffix}");
 
         if (adv.ServiceUuids.Contains(ObcGattUuids.Service))
-            return (ControllerKind.ObcDevice, name.Length > 0 ? name : $"OpenBikeControl {suffix}");
+            return IsOurName(name) ? null : (ControllerKind.ObcDevice, name.Length > 0 ? name : $"OpenBikeControl {suffix}");
 
         if (name.Length > 0)
         {

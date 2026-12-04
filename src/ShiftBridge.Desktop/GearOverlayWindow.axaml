@@ -7,6 +7,17 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" CanResize="False"
         SizeToContent="WidthAndHeight" Background="Transparent" TransparencyLevelHint="Transparent">
   <!-- Superposition de la vitesse virtuelle au-dessus du jeu (même contenu que sous Windows) -->
+  <Window.Styles>
+    <Style Selector="TextBlock.gear">
+      <Setter Property="Foreground" Value="#87E1CB" />
+    </Style>
+    <Style Selector="TextBlock.info">
+      <Setter Property="Foreground" Value="#A7B6BD" />
+    </Style>
+    <Style Selector="TextBlock.lost">
+      <Setter Property="Foreground" Value="#F5B041" />
+    </Style>
+  </Window.Styles>
   <LayoutTransformControl>
     <LayoutTransformControl.LayoutTransform>
       <ScaleTransform ScaleX="{Binding OverlayScale}" ScaleY="{Binding OverlayScale}" />
@@ -17,8 +28,9 @@
         <SolidColorBrush Color="#101418" Opacity="{Binding OverlayOpacity}" />
       </Border.Background>
       <StackPanel>
-        <TextBlock Text="{Binding OverlayGear}" FontSize="52" FontWeight="Bold" Foreground="#87E1CB" HorizontalAlignment="Center" />
-        <TextBlock Text="{Binding OverlayDetail}" FontSize="13" Foreground="#A7B6BD" HorizontalAlignment="Center" />
+        <!-- Trainer déconnecté : vitesse et détail en ambre -->
+        <TextBlock Classes="gear" Classes.lost="{Binding IsTrainerLost}" Text="{Binding OverlayGear}" FontSize="52" FontWeight="Bold" HorizontalAlignment="Center" />
+        <TextBlock Classes="info" Classes.lost="{Binding IsTrainerLost}" Text="{Binding OverlayDetail}" FontSize="13" HorizontalAlignment="Center" />
         <!-- Barre des vitesses : le cran courant est plus haut et en couleur d'accent -->
         <ItemsControl ItemsSource="{Binding OverlaySegments}" Margin="0,8,0,0" HorizontalAlignment="Center" IsVisible="{Binding OverlayShowBar}">
           <ItemsControl.ItemsPanel>

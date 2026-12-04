@@ -75,6 +75,8 @@
                     <!-- Puissance · cadence · cardio · vitesse tant que le virtual shifting tourne -->
                     <Label Text="{Binding LiveTelemetry}" FontSize="15" FontAttributes="Bold" Margin="0,6,0,0"
                            IsVisible="{Binding LiveTelemetry, Converter={StaticResource HasText}}" />
+                    <Label Text="{Binding SessionText}" Style="{StaticResource Caption}"
+                           IsVisible="{Binding SessionText, Converter={StaticResource HasText}}" />
                     <Button Text="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}"
                             Style="{StaticResource PrimaryButton}" Margin="0,12,0,0">
                         <Button.Triggers>

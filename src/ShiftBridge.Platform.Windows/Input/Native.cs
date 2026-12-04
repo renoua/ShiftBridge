@@ -131,6 +131,15 @@ internal static class Native
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint ms);
 
+    // ----- kernel32 : respect de la résolution du minuteur quand la fenêtre est cachée (Windows 11) -----
+    public const int ProcessPowerThrottling = 4;
+    public const uint PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION = 0x4;
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_POWER_THROTTLING_STATE { public uint Version; public uint ControlMask; public uint StateMask; }
+    [DllImport("kernel32.dll")] public static extern nint GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetProcessInformation(nint process, int informationClass, ref PROCESS_POWER_THROTTLING_STATE information, uint size);
+
     // ----- XInput -----
 
     [StructLayout(LayoutKind.Sequential)]

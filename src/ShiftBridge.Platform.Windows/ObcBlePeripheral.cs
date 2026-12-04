@@ -2,6 +2,7 @@ using ShiftBridge.Core.Localization;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Security.Cryptography;
+using ShiftBridge.Core.Controllers.Decoders;
 using ShiftBridge.Core.Obc;
 using ShiftBridge.Platform.Obc;
 
@@ -25,6 +26,8 @@ public sealed class ObcBlePeripheral : IObcTransport
     private byte _batteryValue = 100;
     private bool _batterySet;
     private readonly ObcAppInfoReassembler _appInfo = new();
+    /// <summary>Clients qui sont d'autres ShiftBridge (par session) : aucun appui ne leur est envoyé.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _mirrors = new();
 
     // Création, arrêt et relance des services se font l'un après l'autre : une relance en cours ne doit pas recréer les services
     // d'un transport qu'on vient d'arrêter.
@@ -102,6 +105,7 @@ public sealed class ObcBlePeripheral : IObcTransport
             GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse);
         var appInfo = await CreateAsync(obc, ObcGattUuids.AppInfo,
             GattCharacteristicProperties.Write | GattCharacteristicProperties.WriteWithoutResponse);
+        await CreateAsync(obc, ObcGattUuids.ShiftBridgeMarker, GattCharacteristicProperties.Read);
 
         buttonState.ReadRequested += OnButtonStateRead;
         buttonState.SubscribedClientsChanged += (_, _) =>
@@ -256,6 +260,7 @@ public sealed class ObcBlePeripheral : IObcTransport
         try { TearDownServices(); }
         finally { _lifecycle.Release(); }
         _appInfo.Clear();
+        _mirrors.Clear();
         CurrentAppInfo = null;
         AdvertisedName = null;
         ClientsChanged?.Invoke();
@@ -265,8 +270,18 @@ public sealed class ObcBlePeripheral : IObcTransport
     public async Task SendButtonStateAsync(byte[] message)
     {
         _lastButtonState = message;
-        if (_buttonState is null || _buttonState.SubscribedClients.Count == 0) return;
-        try { await _buttonState.NotifyValueAsync(CryptographicBuffer.CreateFromByteArray(message)); }
+        var buttonState = _buttonState; // une relance de l'annonce peut le remettre à null à tout moment
+        if (buttonState is null) return;
+        try
+        {
+            var clients = buttonState.SubscribedClients;
+            if (clients.Count == 0) return;
+            var value = CryptographicBuffer.CreateFromByteArray(message);
+            if (_mirrors.IsEmpty) await buttonState.NotifyValueAsync(value);
+            else
+                foreach (var client in clients)
+                    if (!_mirrors.ContainsKey(client.Session.DeviceId.Id)) await buttonState.NotifyValueAsync(value, client);
+        }
         catch (Exception ex) { Log?.Invoke($"Notification BLE échouée : {ex.Message}"); }
     }
 
@@ -335,6 +350,13 @@ public sealed class ObcBlePeripheral : IObcTransport
             // App Info dépasse souvent la MTU par défaut : on réassemble les écritures successives par session.
             foreach (var info in _appInfo.Feed(args.Session.DeviceId.Id, data ?? [], Environment.TickCount64))
             {
+                if (info.AppId == ObcDeviceDecoder.OwnAppId)
+                {
+                    _mirrors[args.Session.DeviceId.Id] = true;
+                    Log?.Invoke("OBC BLE : un autre ShiftBridge s'est connecté, aucun appui ne lui est envoyé.");
+                    continue;
+                }
+                _mirrors.TryRemove(args.Session.DeviceId.Id, out _);
                 CurrentAppInfo = info;
                 Log?.Invoke($"App Info : {info.AppId} {info.AppVersion}");
                 AppInfoReceived?.Invoke(info);

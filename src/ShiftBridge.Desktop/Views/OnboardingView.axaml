@@ -53,8 +53,8 @@
           <Border Classes="card">
             <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="14">
-                <RadioButton GroupName="onbTrainer" Content="Bluetooth" IsChecked="{Binding UseBluetooth}" />
-                <RadioButton GroupName="onbTrainer" Content="Wi-Fi / Ethernet" IsChecked="{Binding UseWifi}" />
+                <RadioButton GroupName="onbTrainer" Content="{x:Static loc:Strings.Trainer_ConnWifi}" IsChecked="{Binding UseWifi}" />
+                <RadioButton GroupName="onbTrainer" Content="{x:Static loc:Strings.Trainer_ConnBluetooth}" IsChecked="{Binding UseBluetooth}" />
               </StackPanel>
               <StackPanel Spacing="8" IsVisible="{Binding UseBluetooth}">
                 <Button Content="{Binding BleScanButtonText}" Command="{Binding ToggleBleScanCommand}" />
@@ -63,6 +63,8 @@
               </StackPanel>
               <StackPanel Spacing="8" IsVisible="{Binding UseWifi}">
                 <Button Content="{x:Static loc:Strings.Trainer_BtnFind}" Command="{Binding FindTrainersCommand}" />
+                <TextBlock Classes="detail" Text="{x:Static loc:Strings.Wifi_Searching}" IsVisible="{Binding IsSearchingTrainer}" />
+                <ProgressBar IsIndeterminate="True" Height="4" IsVisible="{Binding IsSearchingTrainer}" />
                 <ComboBox ItemsSource="{Binding FoundTrainers}" SelectedItem="{Binding SelectedTrainer}" HorizontalAlignment="Stretch"
                           PlaceholderText="{x:Static loc:Strings.List_TrainersEmpty}" AutomationProperties.Name="{x:Static loc:Strings.Nav_Trainer}" />
               </StackPanel>

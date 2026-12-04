@@ -19,6 +19,7 @@ namespace ShiftBridge.Mobile;
 public class BridgeForegroundService : Service
 {
     private const string ChannelId = "shiftbridge_bridge";
+    private const string AlertChannelId = "shiftbridge_alerts"; // alertes ponctuelles (batterie faible), avec son
     private const int NotificationId = 1;
     private const string ActionStop = "com.antoinerenou.shiftbridge.STOP";
     private const string ActionShiftUp = "com.antoinerenou.shiftbridge.SHIFT_UP";
@@ -29,6 +30,8 @@ public class BridgeForegroundService : Service
     private WifiManager.WifiLock? _wifi;
     private PowerManager.WakeLock? _wake;
     private long _wakeRenewedTick;
+    /// <summary>Renouvelle le wake lock même si la notification ne change pas (longue sortie sans changement de vitesse).</summary>
+    private System.Threading.Timer? _wakeTimer;
     private MainViewModel? _observed;
 
     public override IBinder? OnBind(Intent? intent) => null;
@@ -91,11 +94,13 @@ public class BridgeForegroundService : Service
         if (_observed is not null) return;
         _observed = AppRuntime.ViewModel;
         _observed.PropertyChanged += OnViewModelChanged;
+        _observed.LowBatteryAlert += PostAlert;
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MainViewModel.GearText) or nameof(MainViewModel.ControllersSummary) or nameof(MainViewModel.AppSummary))
+        if (e.PropertyName is nameof(MainViewModel.GearText) or nameof(MainViewModel.ControllersSummary) or nameof(MainViewModel.AppSummary)
+            or nameof(MainViewModel.IsTrainerUnreachable))
             ScheduleNotificationUpdate();
     }
 
@@ -144,7 +149,7 @@ public class BridgeForegroundService : Service
 #pragma warning restore CA1422
         return builder
             .SetContentTitle(title)!
-            .SetContentText($"{vm.ControllersSummary} · {vm.AppSummary}")!
+            .SetContentText($"{(vm.IsTrainerUnreachable ? vm.TrainerSummary : vm.ControllersSummary)} · {vm.AppSummary}")!
             .SetSmallIcon(Resource.Drawable.ic_stat_shiftbridge)!
             .SetContentIntent(open)!
             .SetOngoing(true)!
@@ -178,6 +183,35 @@ public class BridgeForegroundService : Service
             (GetSystemService(NotificationService) as NotificationManager)?.Notify(NotificationId + 1, notification);
         }
         catch { /* notifications refusées : rien d'autre à faire */ }
+    }
+
+    /// <summary>Batterie faible : notification à part, visible écran verrouillé, qui rouvre l'appli.</summary>
+    private void PostAlert(string message)
+    {
+        try
+        {
+            if (GetSystemService(NotificationService) is not NotificationManager nm) return;
+            var open = PendingIntent.GetActivity(this, 0,
+                new Intent(this, typeof(MainActivity)).SetFlags(ActivityFlags.SingleTop | ActivityFlags.NewTask),
+                PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
+                nm.CreateNotificationChannel(new NotificationChannel(AlertChannelId, Strings.Notif_AlertChannelName, NotificationImportance.Default));
+#pragma warning disable CA1422 // constructeur sans canal : seulement avant Android 8
+            var builder = OperatingSystem.IsAndroidVersionAtLeast(26)
+                ? new Notification.Builder(this, AlertChannelId)
+                : new Notification.Builder(this);
+#pragma warning restore CA1422
+            var notification = builder
+                .SetContentTitle("ShiftBridge")!
+                .SetContentText(message)!
+                .SetSmallIcon(Resource.Drawable.ic_stat_shiftbridge)!
+                .SetContentIntent(open)!
+                .SetAutoCancel(true)!
+                .Build()!;
+            // Une notification par manette : la seconde alerte ne remplace pas la première.
+            nm.Notify(NotificationId + 2 + Math.Abs(message.GetHashCode() % 1000), notification);
+        }
+        catch { /* notifications refusées */ }
     }
 
     private void EnsureChannel()
@@ -222,13 +256,15 @@ public class BridgeForegroundService : Service
             }
             _wake?.Acquire(WakeLockMaxMs);
             _wakeRenewedTick = System.Environment.TickCount64;
+            var period = TimeSpan.FromMinutes(31);
+            _wakeTimer ??= new System.Threading.Timer(_ => RenewWakeLockIfDue(), null, period, period);
         }
         catch (Exception ex) { AppRuntime.ViewModel.ReportError(Loc.Fmt(Strings.Err_LocksUnavailable, ex.Message)); }
     }
 
     /// <summary>
     /// Le wake lock expire au bout de 6 h (filet contre une fuite) : sans renouvellement, une très longue séance perdait le
-    /// maintien du CPU. Renouvelé au plus toutes les 30 min, au fil des mises à jour de la notification.
+    /// maintien du CPU. Renouvelé au plus toutes les 30 min, au fil des mises à jour de la notification et par minuterie.
     /// </summary>
     private void RenewWakeLockIfDue()
     {
@@ -239,6 +275,8 @@ public class BridgeForegroundService : Service
 
     private void ReleaseLocks()
     {
+        _wakeTimer?.Dispose();
+        _wakeTimer = null;
         try { if (_multicast is { IsHeld: true }) _multicast.Release(); } catch { }
         try { if (_wifi is { IsHeld: true }) _wifi.Release(); } catch { }
         try { if (_wake is { IsHeld: true }) _wake.Release(); } catch { }
@@ -247,17 +285,18 @@ public class BridgeForegroundService : Service
     private async Task StopEverythingAsync()
     {
         await AppRuntime.StopAsync();
-        if (OperatingSystem.IsAndroidVersionAtLeast(24)) StopForeground(StopForegroundFlags.Remove);
-#pragma warning disable CA1422 // StopForeground(bool) : obsolète en 24+, utilisé seulement sur Android 6
-        else StopForeground(true);
-#pragma warning restore CA1422
+        StopForeground(StopForegroundFlags.Remove);
         StopSelf();
         Process.KillProcess(Process.MyPid()); // « Quitter » : on ne laisse pas un processus vide en mémoire
     }
 
     public override void OnDestroy()
     {
-        if (_observed is not null) _observed.PropertyChanged -= OnViewModelChanged;
+        if (_observed is not null)
+        {
+            _observed.PropertyChanged -= OnViewModelChanged;
+            _observed.LowBatteryAlert -= PostAlert;
+        }
         _observed = null;
         ReleaseLocks();
         base.OnDestroy();

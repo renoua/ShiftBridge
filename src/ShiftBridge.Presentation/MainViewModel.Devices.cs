@@ -166,6 +166,7 @@ public sealed partial class MainViewModel
         catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, FriendlyErrors.ForHeartRate(ex)); }
         finally { IsHeartRateBusy = false; }
         RefreshHeartRate();
+        RefreshProblems(); // « Réessayer » apparaît ou disparaît de l'Accueil
     }
 
     [RelayCommand(CanExecute = nameof(CanUseHeartRate))]
@@ -187,6 +188,7 @@ public sealed partial class MainViewModel
         try { await _bridge.ConnectHeartRateAsync(address, string.IsNullOrWhiteSpace(_config.HeartRateBleName) ? Strings.Hr_Title : _config.HeartRateBleName); }
         catch (Exception ex) { _hrFailed = true; HeartRateStatus = Loc.Fmt(Strings.Hr_ConnectFailed, FriendlyErrors.ForHeartRate(ex)); AppendLog(HeartRateStatus); }
         RefreshHeartRate();
+        RefreshProblems();
     }
 
     private void RefreshHeartRate()

@@ -2,7 +2,7 @@
 
 🇬🇧 [English version](../en/android.md) · [← Sommaire](index.md)
 
-La version Android fonctionne comme celle de Windows : mêmes manettes, mêmes touches, même virtual shifting, mêmes pages (Accueil, Appareils, Touches, Trainer, **Appli**, Réglages). Elle demande Android 6.0 ou plus récent.
+La version Android fonctionne comme celle de Windows : mêmes manettes, mêmes touches, même virtual shifting, mêmes pages (Accueil, Appareils, Touches, Trainer, **Appli**, Réglages). Elle demande Android 7.0 ou plus récent.
 
 ## Premier lancement
 

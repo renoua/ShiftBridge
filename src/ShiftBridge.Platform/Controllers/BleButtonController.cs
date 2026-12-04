@@ -132,6 +132,11 @@ public sealed class BleButtonController : IController
     public event Action? InfoChanged;
     public event Action<string>? Frame;
     public event Action<string>? Log;
+    /// <summary>L'appareil est un autre ShiftBridge : la boucle s'arrête, il ne doit plus être reconnecté tout seul.</summary>
+    public event Action? Refused;
+    /// <summary>Le service attendu manque mais l'autre (OpenBikeControl) est là : l'appareil est à recréer sous ce modèle.</summary>
+    public event Action? AlternativeServiceFound;
+    private Action? _giveUp; // boucle à terminer, puis événement à lever
 
     public bool IsRunning => _runTask is { IsCompleted: false };
 
@@ -140,6 +145,7 @@ public sealed class BleButtonController : IController
         if (_runTask is { IsCompleted: false }) return;
         _cts?.Dispose(); // boucle précédente terminée : son jeton ne sert plus
         _cts = new CancellationTokenSource();
+        _giveUp = null;
         _runTask = RunAsync(_cts.Token);
         // Fin de la boucle (coupure sans reconnexion automatique) : la liste des appareils doit proposer « Connecter ».
         _ = _runTask.ContinueWith(_ => { try { InfoChanged?.Invoke(); } catch { } }, CancellationToken.None,
@@ -179,6 +185,13 @@ public sealed class BleButtonController : IController
             // Liaison fermée D'ABORD : une trame arrivée entre les deux ne peut plus remettre une touche enfoncée.
             await CleanupAsync();
             ReleaseAllButtons();
+            if (_giveUp is { } notify)
+            {
+                SetState(ControllerState.Disconnected);
+                // Hors de la boucle : le gestionnaire peut arrêter cette manette, ce qui attend la fin de la boucle.
+                _ = Task.Run(notify);
+                return;
+            }
             if (!AutoReconnect || ct.IsCancellationRequested) break;
             SetState(ControllerState.Disconnected);
 
@@ -205,7 +218,16 @@ public sealed class BleButtonController : IController
         var service = _services.FirstOrDefault(s => s.Uuid == _spec.Service);
         var present = service is null ? [] : _spec.Characteristics.Where(c => service.Characteristics.Any(x => x.Uuid == c)).ToList();
         if (service is null && _spec.AlternativeService is { } other && _services.Any(s => s.Uuid == other))
-            Log?.Invoke($"{Info.Name} : service OpenBikeControl trouvé sur un appareil reconnu comme {Info.Kind} (à signaler, avec ce journal)");
+        {
+            Log?.Invoke($"{Info.Name} : service OpenBikeControl trouvé sur un appareil reconnu comme {Info.Kind} : relu en OpenBikeControl");
+            if (AlternativeServiceFound is { } found) _giveUp = found;
+        }
+        if (_spec.Kind == ControllerKind.ObcDevice && service?.Characteristics.Any(x => x.Uuid == ObcGattUuids.ShiftBridgeMarker) == true)
+        {
+            _giveUp = () => Refused?.Invoke();
+            SetProblem(Strings.Obc_OtherShiftBridge);
+            throw new IOException(Strings.Obc_OtherShiftBridge);
+        }
         if (service is null || present.Count == 0)
             throw new IOException(Strings.Err_ControllerServiceMissing);
         if (!_spec.WriteOptional && _spec.WriteCharacteristic is { } w && service.Characteristics.All(x => x.Uuid != w))

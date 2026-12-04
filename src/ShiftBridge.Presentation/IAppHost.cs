@@ -61,9 +61,10 @@ public interface IAppHost
 
     /// <summary>
     /// Question dont le bouton de validation nomme l'action (« Oublier », « Supprimer »…) plutôt qu'un « OK » générique.
-    /// Par défaut (boîte Oui / Non de Windows) : <see cref="ConfirmAsync(string)"/>.
+    /// <paramref name="destructive"/> : l'action perd quelque chose, l'hôte peut le montrer et proposer « Annuler » par défaut.
+    /// Par défaut (boîte Oui / Non) : <see cref="ConfirmAsync(string)"/>.
     /// </summary>
-    Task<bool> ConfirmAsync(string message, string confirmLabel) => ConfirmAsync(message);
+    Task<bool> ConfirmAsync(string message, string confirmLabel, bool destructive = false) => ConfirmAsync(message);
 
     /// <summary>Demande une ligne de texte (valeur initiale proposée). Null si l'utilisateur annule ou si l'hôte n'a pas de saisie.</summary>
     Task<string?> PromptTextAsync(string message, string initial) => Task.FromResult<string?>(null);

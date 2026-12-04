@@ -7,7 +7,7 @@ Every file is downloaded from the project's [**Releases**](https://github.com/re
 | System | File | Requirements |
 |---|---|---|
 | Windows | `ShiftBridge.exe` | Windows 10 (version 2004) or later, Bluetooth Low Energy |
-| Android | `ShiftBridge-X.Y.Z.apk` | Android 6.0 or later |
+| Android | `ShiftBridge-X.Y.Z.apk` | Android 7.0 or later |
 | macOS | `ShiftBridge-macos.dmg` | macOS 13 or later, Apple Silicon or Intel Mac |
 
 ## Windows

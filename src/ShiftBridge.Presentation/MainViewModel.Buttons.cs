@@ -227,7 +227,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private async Task ResetProfileAsync()
     {
-        if (!await _host.ConfirmAsync(Strings.Profile_ConfirmReset, Strings.Buttons_Reset)) return;
+        if (!await _host.ConfirmAsync(Strings.Profile_ConfirmReset, Strings.Buttons_Reset, destructive: true)) return;
         _bridge.ResetProfile(_editKey); // un profil neuf remplace l'ancien d'un bloc : le mapping ne voit jamais un état à moitié vidé
         _editProfile = _bridge.GetProfile(_editKey);
         ReloadRows(); // les touches clavier/manette ajoutées disparaissent avec leurs assignations
@@ -349,7 +349,7 @@ public sealed partial class MainViewModel
     private async Task DeleteProfileAsync()
     {
         if (_editKey.Length == 0) return;
-        if (!await _host.ConfirmAsync(Strings.Profile_ConfirmDelete, Strings.Confirm_Delete)) return;
+        if (!await _host.ConfirmAsync(Strings.Profile_ConfirmDelete, Strings.Confirm_Delete, destructive: true)) return;
         string key = _editKey;
         _profileChosenByUser = false;
         _editKey = "";

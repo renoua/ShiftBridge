@@ -37,14 +37,8 @@ internal sealed class WpfAppHost : IAppHost
     public bool Confirm(string message) => ThemedDialog.Confirm(message, ShiftBridge.Core.Localization.Strings.State_Ok, destructive: false);
 
     /// <summary>Confirmation au thème de l'application ; le bouton nomme l'action. Actions destructives : « Annuler » par défaut.</summary>
-    public Task<bool> ConfirmAsync(string message, string confirmLabel)
-    {
-        var s = ShiftBridge.Core.Localization.Strings.ResourceManager;
-        var culture = ShiftBridge.Core.Localization.Strings.Culture;
-        bool destructive = confirmLabel == s.GetString("Confirm_Delete", culture) || confirmLabel == s.GetString("Confirm_Forget", culture)
-                           || confirmLabel == s.GetString("Buttons_Reset", culture) || confirmLabel == s.GetString("Backup_ImportConfirmButton", culture);
-        return Task.FromResult(ThemedDialog.Confirm(message, confirmLabel, destructive));
-    }
+    public Task<bool> ConfirmAsync(string message, string confirmLabel, bool destructive = false) =>
+        Task.FromResult(ThemedDialog.Confirm(message, confirmLabel, destructive));
 
     /// <summary>Petite fenêtre de saisie d'une ligne de texte, au thème de l'application ; null si annulée.</summary>
     public Task<string?> PromptTextAsync(string message, string initial) => Task.FromResult(ThemedDialog.Prompt(message, initial));
@@ -61,7 +55,14 @@ internal sealed class WpfAppHost : IAppHost
     }
 
     private const string JsonFilter = "JSON (*.json)|*.json|*.*|*.*";
-    private const string TextFilter = "Texte (*.txt)|*.txt|*.*|*.*";
+    private static string TextFilter => $"{ShiftBridge.Core.Localization.Strings.File_TextType} (*.txt)|*.txt|*.*|*.*";
+
+    public bool IsWifiOn => LocalNetwork.HasNetwork;
+    public void RequestWifiOn()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:network") { UseShellExecute = true }); }
+        catch { /* Paramètres indisponibles */ }
+    }
 
     /// <summary>Type proposé d'après l'extension du nom suggéré : réglages (.json) ou journal (.txt).</summary>
     public Task<bool> SaveTextFileAsync(string suggestedName, string content)

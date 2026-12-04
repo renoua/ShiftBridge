@@ -21,6 +21,22 @@ ShiftBridge can apply it itself, even if your training app doesn't offer it. To 
 
 If the trainer disconnects, ShiftBridge reconnects it; your app stays connected to "ShiftBridge Trainer" in the meantime.
 
+## Trainer unreachable
+
+After 30 seconds without an answer, Home, the Trainer page and the gear overlay report **Trainer unreachable**, with the duration, the number of attempts and what to check:
+
+| Advice shown | What to do |
+|---|---|
+| *Not found on the network* | The trainer is off, asleep or on another network. |
+| *Visible on the network but refusing the connection* | Another app is connected to it: close the manufacturer app or Zwift connected over Bluetooth. |
+| *Several possible trainers* | Pick yours on the Trainer page. |
+
+ShiftBridge keeps trying (every minute after 2 minutes); **Retry now** tries immediately. The gear chosen during the outage is applied on reconnection.
+
+## Trainer compatibility
+
+Once virtual shifting is on, the collapsible **Trainer compatibility** section tells how the trainer is controlled (FTMS or FE-C), who applies the gears, whether slope simulation, ERG mode and cadence are announced, and which services are not relayed to the app.
+
 ## Your gearing
 
 Enter the **chainring** and **cog** the chain is on (Zwift Cog: 14 teeth, 18 on Elite). Zwift recommends the small chainring; with a big chainring, enter it, otherwise the virtual gears would feel too hard.

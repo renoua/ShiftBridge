@@ -37,6 +37,10 @@ Elle est **verrouillée** : ouvrez Zwift, connectez-y la manette 10 à 30 s, fer
 - En Wi-Fi, le trainer doit être sur le même réseau ; sinon, saisissez son adresse IP dans **Avancé**.
 - « Non pilotable » : le trainer n'accepte ni FTMS ni FE-C. Connectez l'application directement au trainer.
 
+### Un autre ShiftBridge n'est pas une manette
+
+Deux appareils sous ShiftBridge à proximité (PC et téléphone) s'ignorent : si l'un se connecte tout de même à l'autre, il le refuse et le signale sur la ligne de l'appareil.
+
 ### Une touche du clavier ne fait plus rien dans les autres programmes
 
 Elle est assignée dans ShiftBridge et donc **avalée**. Retirez-la de la page Touches, ou décochez *Avaler les touches assignées* (Appareils).
@@ -51,9 +55,9 @@ Elle est assignée dans ShiftBridge et donc **avalée**. Retirez-la de la page T
 - **Journal détaillé (toutes les trames)** : enregistre les trames Bluetooth brutes, utile pour un appareil mal reconnu.
 - **Ajouter une note** : insère un repère dans le journal (« j'appuie sur le bouton latéral gauche ») pour qu'on s'y retrouve.
 
-### Rapport de diagnostic
+### Diagnostic à copier
 
-**Copier le rapport de diagnostic** copie l'état complet (version, système, sorties, manettes avec firmware et batterie, trainer et compatibilité, réglages, appareils d'entrée vus par Windows) suivi de la fin du journal. Aucune clé d'appairage n'y figure. C'est ce qu'il faut joindre à un rapport de bug.
+**Copier le diagnostic** copie l'état complet (version, système, sorties, manettes avec firmware et batterie, trainer et compatibilité, réglages, appareils d'entrée vus par Windows) suivi de la fin du journal. Aucune clé d'appairage n'y figure. C'est ce qu'il faut joindre à un rapport de bug.
 
 Les erreurs inattendues sont écrites dans `%APPDATA%\ShiftBridge\crash.log` (Windows).
 
@@ -70,7 +74,7 @@ Rien n'est écrit dans l'appareil.
 ## Signaler un problème
 
 1. Reproduisez le problème, si possible avec le *journal détaillé* activé et des **notes** aux moments clés.
-2. **Copier le rapport de diagnostic**.
+2. **Copier le diagnostic**.
 3. Ouvrez une [issue sur GitHub](https://github.com/renoua/ShiftBridge/issues/new) : décrivez ce que vous avez fait, ce que vous attendiez et ce qui s'est passé, indiquez votre manette, votre trainer et votre application, puis collez le rapport.
 
 Le rapport ne contient ni clé d'appairage ni donnée personnelle autre que les noms de vos appareils : relisez-le avant de le publier si besoin.

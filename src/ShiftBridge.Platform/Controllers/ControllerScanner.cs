@@ -53,9 +53,14 @@ public sealed class ControllerScanner(BleAdvertisementHub hub) : IDisposable
             _names[adv.Address] = adv.LocalName.Trim();
         }
         var found = ControllerCatalog.Detect(adv);
-        if (found?.Kind == ControllerKind.ObcDevice) _obc[adv.Address] = true;
+        if (found?.Kind == ControllerKind.ObcDevice)
+        {
+            if (_obc.Count > 500) _obc.Clear();
+            _obc[adv.Address] = true;
+        }
         if (!_obc.ContainsKey(adv.Address)) return found;
         string name = _names.TryGetValue(adv.Address, out var n) ? n : $"OpenBikeControl {adv.Address.NameSuffix}";
+        if (ControllerCatalog.IsOurName(name)) return null;
         return new DiscoveredController(adv.Address, name, ControllerKind.ObcDevice, adv.Rssi);
     }
 

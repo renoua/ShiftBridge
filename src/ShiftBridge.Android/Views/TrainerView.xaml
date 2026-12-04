@@ -19,6 +19,8 @@
                         <Label Text="{Binding TrainerSummary}" FontSize="15" FontAttributes="Bold" VerticalOptions="Center" />
                     </HorizontalStackLayout>
                     <Label Text="{Binding TrainerStatus}" Style="{StaticResource Caption}" />
+                    <Button Text="{x:Static loc:Strings.Trainer_Retry}" Command="{Binding RetryTrainerCommand}"
+                            IsVisible="{Binding IsTrainerUnreachable}" />
                     <Button Text="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}" Style="{StaticResource PrimaryButton}">
                         <Button.Triggers>
                             <DataTrigger TargetType="Button" Binding="{Binding ProxyActive}" Value="True">
@@ -29,6 +31,15 @@
                             </DataTrigger>
                         </Button.Triggers>
                     </Button>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Compatibilité du trainer relayé : repliée, un appui sur le titre l'ouvre -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding HasTrainerCompat}">
+                <VerticalStackLayout Spacing="8">
+                    <Button Text="{x:Static loc:Strings.Compat_Title}" Command="{Binding ToggleTrainerCompatCommand}"
+                            Style="{StaticResource GhostButton}" HorizontalOptions="Start" />
+                    <Label Text="{Binding TrainerCompatText}" IsVisible="{Binding IsTrainerCompatOpen}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -57,9 +68,9 @@
                     </Grid>
 
                     <HorizontalStackLayout Spacing="10">
-                        <Label Text="Wi-Fi / Ethernet" VerticalOptions="Center" />
+                        <Label Text="{x:Static loc:Strings.Trainer_ConnWifi}" VerticalOptions="Center" />
                         <Switch IsToggled="{Binding UseBluetooth}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Trainer_UseBluetoothA11y}" />
-                        <Label Text="Bluetooth" VerticalOptions="Center" />
+                        <Label Text="{x:Static loc:Strings.Trainer_ConnBluetooth}" VerticalOptions="Center" />
                     </HorizontalStackLayout>
 
                     <!-- Wi-Fi -->

@@ -107,6 +107,8 @@ public sealed partial class MainViewModel
                 _ui.Post(() =>
                 {
                     if (ct.IsCancellationRequested) return;
+                    _bridge.SampleSession();
+                    RefreshSession();
                     LiveTelemetry = BuildTelemetry();
                     OverlayTelemetry = OverlayWantsTelemetry ? LiveTelemetry : "";
                 });
@@ -122,7 +124,8 @@ public sealed partial class MainViewModel
         if (_bridge.TrainerCadenceRpm is { } rpm) parts.Add(Loc.Fmt(Strings.Unit_Rpm, rpm));
         if (_bridge.HeartRateBpm is { } bpm) parts.Add(Loc.Fmt(Strings.Unit_Bpm, bpm));
         double speed = _bridge.TrainerDisplaySpeedMs;
-        if (speed * 3.6 >= 0.1) parts.Add(UnitFormat.Speed(speed, _units));
+        // Trainer perdu : la dernière vitesse reçue resterait affichée, figée.
+        if (!IsTrainerLost && speed * 3.6 >= 0.1) parts.Add(UnitFormat.Speed(speed, _units));
         return string.Join("  ·  ", parts);
     }
 
@@ -139,6 +142,7 @@ public sealed partial class MainViewModel
     private void UpdateOverlay()
     {
         string mode = !_bridge.TrainerProxyActive ? Strings.Overlay_ProxyStopped
+            : IsTrainerLost ? Strings.Overlay_TrainerLost
             : _bridge.AppHandlesShifting ? Strings.Overlay_AppShifts
             : _bridge.TrainerNativeActive ? Strings.Overlay_Native : Strings.Overlay_Ftms;
         OverlayGear = _bridge.Gear.Gear.ToString();
@@ -149,13 +153,17 @@ public sealed partial class MainViewModel
             _overlaySegmentsFor = (current, count);
             OverlaySegments = [.. Enumerable.Range(1, count).Select(i => new GearSegment(i, i == current, i < current))];
         }
-        OverlayDetail = $"/ {_bridge.Gear.GearCount}  ·  {_bridge.GearRatio:0.00}  ·  {mode}";
         GearRatioText = DescribeRatio(_bridge.GearRatio);
+        // Superposition : le rapport et la distance par tour de pédale dans les unités choisies, sans le mot « Rapport ».
+        string development = UnitFormat.Development(_bridge.GearRatio, _config.WheelCircumferenceM, _units);
+        string ratio = development.Length > 0 ? $"{_bridge.GearRatio:0.00} · {development}" : $"{_bridge.GearRatio:0.00}";
+        OverlayDetail = $"/ {_bridge.Gear.GearCount}  ·  {ratio}  ·  {mode}";
         // Des phrases plutôt que « Natif / Compatible » : le premier mot ne dit rien à qui ne connaît pas les protocoles.
         ShiftModeText = !_bridge.TrainerProxyActive ? Strings.Mode_Stopped
+            : IsTrainerLost ? Strings.Mode_TrainerLost
             : _bridge.AppHandlesShifting ? Strings.Mode_AppShifts
             : _bridge.TrainerNativeActive ? Strings.Mode_ByTrainer : Strings.Mode_ByApp;
-        IsGearApplied = _bridge.TrainerProxyActive && !_bridge.AppHandlesShifting;
+        IsGearApplied = _bridge.TrainerProxyActive && !_bridge.AppHandlesShifting && !IsTrainerLost;
     }
 
     private (int Gear, int Count) _overlaySegmentsFor = (-1, -1);

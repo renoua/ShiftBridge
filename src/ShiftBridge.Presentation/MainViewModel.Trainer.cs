@@ -435,6 +435,8 @@ public sealed partial class MainViewModel
 
     private void RefreshTrainer()
     {
+        RefreshTrainerOutage(); // en premier : la superposition et les résumés en dépendent
+        RefreshTrainerCompat();
         UpdateDrivetrainInfo();
         UpdateNativeStatus();
         UpdateOverlay();
@@ -447,7 +449,7 @@ public sealed partial class MainViewModel
             : "";
         if (_bridge.TrainerLinkState == LinkState.Reconnecting)
         {
-            TrainerStatus = Strings.Trainer_ReconnectingWarn + " " + gear;
+            TrainerStatus = (IsTrainerUnreachable ? _trainerOutageText : Strings.Trainer_ReconnectingWarn) + " " + gear;
             return;
         }
         TrainerStatus = _bridge.TrainerProxyHasApp

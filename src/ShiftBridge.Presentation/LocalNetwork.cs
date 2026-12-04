@@ -10,6 +10,32 @@ namespace ShiftBridge.Presentation;
 /// </summary>
 public static class LocalNetwork
 {
+    private static long _networkCheckedTick = long.MinValue / 2;
+    private static volatile bool _hasNetwork = true;
+
+    /// <summary>
+    /// Une interface active avec une adresse IPv4, auto-attribuée comprise (trainer relié directement par câble). Vrai si on ne
+    /// peut pas le savoir : mieux vaut ne rien signaler que bloquer à tort. Relu au plus toutes les 5 s.
+    /// </summary>
+    public static bool HasNetwork
+    {
+        get
+        {
+            long now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref _networkCheckedTick) < 5000) return _hasNetwork;
+            Interlocked.Exchange(ref _networkCheckedTick, now);
+            try
+            {
+                _hasNetwork = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(n => n.OperationalStatus == OperationalStatus.Up
+                                && n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+                    .Any(n => n.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork));
+            }
+            catch { _hasNetwork = true; }
+            return _hasNetwork;
+        }
+    }
+
     /// <summary>Adresses IPv4 des interfaces actives (hors boucle locale), l'adresse Wi-Fi/Ethernet en premier.</summary>
     public static IReadOnlyList<string> GetIPv4Addresses()
     {

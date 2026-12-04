@@ -142,7 +142,59 @@ public class ReconnectingLinkTests
 
         links[0].Drop();
         await Until(() => link.ReconnectCount == 1);
-        lock (logs) Assert.Equal(3, logs.Count(l => l.Contains("Reconnexion au trainer impossible")));
+        lock (logs) Assert.Single(logs, l => l.Contains("Reconnexion au trainer impossible")); // une ligne, pas une par essai
+        Assert.Equal(0, link.FailedAttempts);
+        Assert.Null(link.ReconnectingSince);
+    }
+
+    [Fact]
+    public async Task A_long_outage_slows_the_retries_summarises_them_and_can_be_retried_at_once()
+    {
+        var links = new List<FakeLink>();
+        bool up = false;
+        int attempt = 0;
+        await using var link = new ReconnectingTrainerLink(_ =>
+        {
+            if (Interlocked.Increment(ref attempt) > 1 && !Volatile.Read(ref up)) throw new IOException("connexion refusée");
+            var l = new FakeLink();
+            lock (links) links.Add(l);
+            return Task.FromResult<ITrainerLink>(l);
+        }, initialDelay: TimeSpan.FromMilliseconds(10), maxDelay: TimeSpan.FromMilliseconds(20), silenceTimeout: TimeSpan.FromMinutes(5),
+            slowAfter: TimeSpan.FromMilliseconds(200), slowDelay: TimeSpan.FromMinutes(10), summaryInterval: TimeSpan.FromMilliseconds(50));
+        var logs = new List<string>();
+        int failures = 0;
+        link.Log += m => { lock (logs) logs.Add(m); };
+        link.ReconnectFailed += () => Interlocked.Increment(ref failures);
+        await link.ConnectAsync();
+        links[0].Drop();
+
+        await Until(() => { lock (logs) return logs.Any(l => l.Contains("essai toutes les 600 s")); });
+        Assert.NotNull(link.ReconnectingSince);
+        Assert.Equal(Volatile.Read(ref failures), link.FailedAttempts);
+        int before = Volatile.Read(ref attempt);
+        await Task.Delay(150);
+        Assert.Equal(before, Volatile.Read(ref attempt));      // essais espacés : plus rien avant 10 min…
+
+        Volatile.Write(ref up, true);
+        link.RetryNow();                                         // … sauf à la demande
+        await Until(() => link.ReconnectCount == 1);
+    }
+
+    [Fact]
+    public async Task A_throwing_handler_does_not_block_the_reconnection()
+    {
+        var links = new List<FakeLink>();
+        await using var link = Make(links, fail: n => n == 2);
+        await link.ConnectAsync();
+        link.Dropped += () => throw new InvalidOperationException("gestionnaire");
+        link.StateChanged += _ => throw new InvalidOperationException("gestionnaire");
+        link.ReconnectFailed += () => throw new InvalidOperationException("gestionnaire");
+        link.Reconnected += () => throw new InvalidOperationException("gestionnaire");
+
+        links[0].Drop();
+        await Until(() => link.ReconnectCount == 1);
+        links[^1].Drop();
+        await Until(() => link.ReconnectCount == 2);
     }
 
     [Fact]

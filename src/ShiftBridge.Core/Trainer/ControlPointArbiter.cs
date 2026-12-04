@@ -221,8 +221,11 @@ public sealed class ControlPointArbiter : IDisposable
             }
 
             // Attente de la réponse, avec délai : un trainer muet ne doit pas bloquer toutes les commandes suivantes.
-            var finished = await Task.WhenAny(resolved!.Task, Task.Delay(_responseTimeout, ct));
-            if (finished != resolved.Task)
+            // WaitAsync libère sa minuterie dès la réponse (un Task.Delay resterait armé jusqu'au bout, un par commande).
+            bool answered = true;
+            try { await resolved!.Task.WaitAsync(_responseTimeout, ct); }
+            catch (TimeoutException) { answered = false; }
+            if (!answered)
             {
                 bool stillInFlight;
                 lock (_lock)

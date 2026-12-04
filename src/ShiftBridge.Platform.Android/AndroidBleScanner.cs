@@ -26,6 +26,13 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
 {
     private const int ZwiftManufacturerId = ShiftBridge.Core.Zwift.ZwiftConstants.ManufacturerId;
     private static readonly TimeSpan UnfilteredRestart = TimeSpan.FromMinutes(25);
+    /// <summary>
+    /// Écart minimal entre deux relances : au-delà de 5 démarrages en 30 s, Android ne rend plus rien, sans aucune erreur.
+    /// Écran allumé puis éteint en rafale, ou appareils connus modifiés, suffisaient à atteindre la limite.
+    /// </summary>
+    private const long MinRestartGapMs = 6500;
+    private long _lastStartTick = long.MinValue / 2;
+    private Timer? _delayedRestart;
 
     private readonly Context _context;
     private readonly object _lock = new();
@@ -97,6 +104,7 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
             var filters = !_screenOn && _known.Length > 0 ? BuildFilters() : null;
             _handler = new ScanHandler(this);
             _filtered = filters is not null;
+            _lastStartTick = System.Environment.TickCount64;
             scanner.StartScan(filters, settings, _handler);
             ScheduleRestart();
             return null;
@@ -136,6 +144,13 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
         lock (_lock)
         {
             if (_handler is null) return;
+            long wait = _lastStartTick + MinRestartGapMs - System.Environment.TickCount64;
+            if (wait > 0)
+            {
+                // Une seule relance en attente : elle prendra l'état de l'écran et les appareils connus du moment.
+                _delayedRestart ??= new Timer(_ => Restart(reason), null, TimeSpan.FromMilliseconds(wait), Timeout.InfiniteTimeSpan);
+                return;
+            }
             StopLocked();
             failure = StartLocked();
         }
@@ -149,6 +164,8 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
 
     private void StopLocked()
     {
+        _delayedRestart?.Dispose();
+        _delayedRestart = null;
         _restartTimer?.Dispose();
         _restartTimer = null;
         if (_handler is null) return;
@@ -178,7 +195,12 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
             var filter = new IntentFilter(BluetoothAdapter.ActionStateChanged);
             filter.AddAction(Intent.ActionScreenOn);
             filter.AddAction(Intent.ActionScreenOff);
-            try { _context.RegisterReceiver(_receiver, filter); }
+            try
+            {
+                // Diffusions du système seulement : le récepteur n'est pas exposé aux autres applis.
+                if (OperatingSystem.IsAndroidVersionAtLeast(33)) _context.RegisterReceiver(_receiver, filter, ReceiverFlags.NotExported);
+                else _context.RegisterReceiver(_receiver, filter);
+            }
             catch { _receiver = null; /* sans récepteur : comportement d'avant (pas de bascule écran éteint) */ }
         }
     }
@@ -203,6 +225,8 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
             if (_handler is null) return;
             _restartTimer?.Dispose();
             _restartTimer = null;
+            _delayedRestart?.Dispose();
+            _delayedRestart = null;
             _handler = null; // Android a arrêté le scan sans rappel
         }
         Stopped?.Invoke("Bluetooth éteint");
@@ -220,7 +244,7 @@ internal sealed class AndroidBleScanner : IBleScanner, IKnownDevicesScanner
 
     private void OnFailed(ScanFailure error)
     {
-        lock (_lock) { _handler = null; _restartTimer?.Dispose(); _restartTimer = null; }
+        lock (_lock) { _handler = null; _restartTimer?.Dispose(); _restartTimer = null; _delayedRestart?.Dispose(); _delayedRestart = null; }
         Stopped?.Invoke($"échec du scan Android ({error})");
     }
 

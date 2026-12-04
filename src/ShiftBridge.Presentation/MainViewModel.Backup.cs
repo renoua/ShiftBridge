@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         try { imported = ConfigStore.Import(text, _config); }
         catch (FormatException) { BackupStatus = Strings.Backup_Invalid; return; }
 
-        if (!await _host.ConfirmAsync(Strings.Backup_ConfirmImport, Strings.Backup_ImportConfirmButton)) return;
+        if (!await _host.ConfirmAsync(Strings.Backup_ConfirmImport, Strings.Backup_ImportConfirmButton, destructive: true)) return;
         try { ConfigStore.Save(imported); }
         catch (Exception ex) { BackupStatus = Loc.Fmt(Strings.Backup_Failed, ex.Message); return; }
 

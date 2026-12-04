@@ -70,6 +70,8 @@ public sealed partial class MainViewModel : ObservableObject
         _bridge.TransportsChanged += () => OnUi(RefreshTransportStatus);
         _bridge.ActiveProfileChanged += () => OnUi(() => { RefreshProfiles(); RefreshSummaries(); SyncTrainerSettingsFromBridge(); });
         _bridge.GearChanged += () => OnUi(RefreshGear);
+        _bridge.LowBatteryAlert += (name, percent) =>
+            OnUi(() => LowBatteryAlert?.Invoke(Loc.Fmt(Strings.Problem_LowBattery, name, percent)));
         _bridge.TrainerChanged += trainerRefresh.Request;
         _bridge.TrainerAddressChanged += (host, port) => OnUi(() => ApplyTrainerAddress(host, port));
         // Annonces Bluetooth et mesures cardio : regroupées comme les appareils.
@@ -322,9 +324,10 @@ public sealed partial class MainViewModel : ObservableObject
             bool recon = _bridge.TrainerLinkState == LinkState.Reconnecting;
             var control = _bridge.TrainerControlMode;
             bool noControl = control == ShiftBridge.Core.Trainer.TrainerControl.None;
-            TrainerSummary = recon ? Strings.Trainer_Reconnecting : noControl ? Strings.Trainer_NoControl : Strings.Trainer_VsActive;
+            TrainerSummary = recon ? (IsTrainerUnreachable ? Strings.Trainer_Unreachable : Strings.Trainer_Reconnecting)
+                : noControl ? Strings.Trainer_NoControl : Strings.Trainer_VsActive;
             TrainerDetail = noControl ? Strings.Trainer_NoControlDetail
-                : control == ShiftBridge.Core.Trainer.TrainerControl.FeC && hasTrainer ? $"{trainerName} (FE-C)"
+                : control == ShiftBridge.Core.Trainer.TrainerControl.FeC && hasTrainer ? Loc.Fmt(Strings.Trainer_NameFec, trainerName)
                 : hasTrainer ? trainerName : "";
             TrainerState = recon || noControl ? UiState.Warning : UiState.Ok;
         }
@@ -376,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
             SetNextStep("", "");
 
         UpdateTelemetryLoop(); // les mesures en direct suivent l'état du proxy
+        RefreshSession();
         RefreshProblems();
         RefreshOnboardingLinks();
     }
@@ -508,6 +512,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         GearText = $"{_bridge.Gear.Gear} / {_bridge.Gear.GearCount}";
         UpdateOverlay();
+        RefreshSession();
         if (OverlayFlash && _bridge.LastGearChange != GearChange.None) GearFlashRequested?.Invoke(_bridge.LastGearChange);
         // La vitesse est mémorisée (BridgeService.OnGearChanged) ; on attend la fin d'une rafale d'appuis avant d'écrire sur le disque.
         if (!_loading) Debounce(ref _gearSaveCts, SaveConfig, TimeSpan.FromSeconds(2));

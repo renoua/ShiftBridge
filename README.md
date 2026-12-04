@@ -24,7 +24,7 @@ ShiftBridge traduit chaque appui en action (vitesse +/−, navigation…) et l'e
 
 ## Téléchargement
 
-Dernière version sur la page des [Releases](https://github.com/renoua/ShiftBridge/releases) : `ShiftBridge.exe` (Windows 10 ou plus, sans installation), `ShiftBridge-X.Y.Z.apk` (Android 6.0 ou plus), `ShiftBridge-macos.dmg` (macOS 13 ou plus, Apple Silicon et Intel). Voir [Installation et mises à jour](docs/guide/fr/installation.md).
+Dernière version sur la page des [Releases](https://github.com/renoua/ShiftBridge/releases) : `ShiftBridge.exe` (Windows 10 ou plus, sans installation), `ShiftBridge-X.Y.Z.apk` (Android 7.0 ou plus), `ShiftBridge-macos.dmg` (macOS 13 ou plus, Apple Silicon et Intel). Voir [Installation et mises à jour](docs/guide/fr/installation.md).
 
 ## En bref
 
@@ -35,13 +35,13 @@ Dernière version sur la page des [Releases](https://github.com/renoua/ShiftBrid
 
 Un assistant de démarrage fait tout cela au premier lancement. En cas de problème : [Dépannage](docs/guide/fr/depannage.md).
 
-## État du projet (v0.28.0)
+## État du projet (v0.29.0)
 
 > **Testé avec un matériel limité.** ShiftBridge a été essayé par son auteur sur un petit nombre de manettes, d'appareils et d'applications. D'autres modèles, trainers, firmwares ou applications peuvent se comporter différemment : considérez-le comme une **bêta**. Les retours sont bienvenus (page *Réglages* → journal de diagnostic, puis une [issue GitHub](https://github.com/renoua/ShiftBridge/issues)). Dans le tableau, « à valider sur matériel réel » signifie « pas encore confirmé sur un éventail large de matériel ».
 
 | Fonction | État |
 |---|---|
-| Analyse des trames Play / Click / Ride, mapping, vitesse virtuelle, répétition sur appui long, cycle de vie (déconnexion, arrêt, clients bloqués, configuration) | Testé (793 tests automatisés, trames construites à la main) |
+| Analyse des trames Play / Click / Ride, mapping, vitesse virtuelle, répétition sur appui long, cycle de vie (déconnexion, arrêt, clients bloqués, configuration) | Testé (838 tests automatisés, trames construites à la main) |
 | Langue de l'interface : français si le système est en français (fr-FR, fr-BE, fr-CH, fr-CA…), anglais sinon ; sélecteur Automatique / Français / English dans les options avancées (pris en compte au redémarrage). Les textes sont dans `src/ShiftBridge.Core/Localization/Strings.resx` (anglais) et `Strings.fr.resx` (français). Le journal Diagnostic reste en français | Testé (cohérence des ressources, choix de la langue, rendu des libellés) ; **rendu à l'écran non vérifié** (Windows et Android) |
 | Clavier, télécommandes HID, manettes Xbox et joysticks (Windows) : identité de touche ouverte, fusion multi-périphériques, mapping XInput/HID, chaîne jusqu'à l'OBC | Testé avec un faux fournisseur d'entrées |
 | Manette Nintendo Switch Pro Controller en Bluetooth (rapport complet 0x30, décodage vérifié sur des rapports réels) | Testé sur matériel réel : boutons, croix, sticks, L/R, ZL/ZR |
@@ -60,6 +60,7 @@ Un assistant de démarrage fait tout cela au premier lancement. En cas de probl�
 | Assistant de démarrage (0.26) et sauvegarde des réglages (export / import) | Windows : assistant vérifié à l'écran ; export / import testés (aller-retour, clés SRAM exclues, fichiers invalides) ; Android et macOS : compilent (macOS : vues communes), **rendu à vérifier** |
 | Nouveautés 0.27 : rapport de diagnostic à copier et journal à enregistrer, testeur de touches (rien n'est envoyé à l'appli), unités impériales, réglages du trainer propres à chaque appli, liste « À régler » de l'Accueil avec la marche à suivre, boîtes de dialogue au thème sombre (Windows) | Logique testée (rapport, unités, réglages par appli, testeur) ; Windows et Android : compilent, **rendu à vérifier** |
 | macOS en arrière-plan (0.27) : icône de la barre des menus avec la vitesse, superposition, ouverture à la session, fermeture qui cache la fenêtre ; application universelle Apple Silicon et Intel | Compilé par la CI seulement ; **à vérifier sur un Mac** (Intel compris) |
+| Nouveautés 0.29 : coupure du trainer signalée partout (« Trainer injoignable » avec un conseil et **Relancer**), journal sans répétitions pendant une coupure, carte « Compatibilité du trainer », ligne « Séance » sur l'Accueil, alerte de batterie faible, refus d'un autre ShiftBridge pris pour une manette | Logique testée ; Windows : coupure et reconnexion **vérifiées à l'écran avec un faux trainer** ; **à valider avec un vrai trainer** ; Android : compile, rendu à vérifier ; macOS : CI seulement |
 | Assistant Click v2, chiffrement Play | Non implémenté |
 
 ## Publier une release (mainteneurs)

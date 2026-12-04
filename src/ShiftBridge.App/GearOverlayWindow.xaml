@@ -14,8 +14,31 @@
             <ScaleTransform ScaleX="{Binding OverlayScale}" ScaleY="{Binding OverlayScale}" />
         </Border.LayoutTransform>
         <StackPanel>
-            <TextBlock Text="{Binding OverlayGear}" FontSize="52" FontWeight="Bold" Foreground="{StaticResource Accent}" HorizontalAlignment="Center" />
-            <TextBlock Text="{Binding OverlayDetail}" FontSize="13" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" />
+            <!-- Trainer déconnecté : vitesse et détail en ambre -->
+            <TextBlock Text="{Binding OverlayGear}" FontSize="52" FontWeight="Bold" HorizontalAlignment="Center">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsTrainerLost}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock Text="{Binding OverlayDetail}" FontSize="13" HorizontalAlignment="Center">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsTrainerLost}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
 
             <!-- Barre des vitesses : le cran courant est plus haut et en couleur d'accent -->
             <ItemsControl ItemsSource="{Binding OverlaySegments}" Margin="0,8,0,0" HorizontalAlignment="Center"

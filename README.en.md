@@ -24,7 +24,7 @@ ShiftBridge translates each press into an action (gear up/down, navigation…) a
 
 ## Download
 
-Latest version on the [Releases](https://github.com/renoua/ShiftBridge/releases) page: `ShiftBridge.exe` (Windows 10 or later, no installer), `ShiftBridge-X.Y.Z.apk` (Android 6.0 or later), `ShiftBridge-macos.dmg` (macOS 13 or later, Apple Silicon and Intel). See [Installation and updates](docs/guide/en/installation.md).
+Latest version on the [Releases](https://github.com/renoua/ShiftBridge/releases) page: `ShiftBridge.exe` (Windows 10 or later, no installer), `ShiftBridge-X.Y.Z.apk` (Android 7.0 or later), `ShiftBridge-macos.dmg` (macOS 13 or later, Apple Silicon and Intel). See [Installation and updates](docs/guide/en/installation.md).
 
 ## In short
 
@@ -35,13 +35,13 @@ Latest version on the [Releases](https://github.com/renoua/ShiftBridge/releases)
 
 A setup assistant does all this on first launch. If something goes wrong: [Troubleshooting](docs/guide/en/troubleshooting.md).
 
-## Project status (v0.28.0)
+## Project status (v0.29.0)
 
 > **Tested with limited hardware.** ShiftBridge has been tried by its author on a small number of controllers, devices and apps. Other models, trainers, firmwares or apps may behave differently: treat it as a **beta**. Feedback is welcome (**Settings** → diagnostic log, then a [GitHub issue](https://github.com/renoua/ShiftBridge/issues)). In the table, "to validate on real hardware" means "not yet confirmed on a wide range of hardware".
 
 | Feature | Status |
 |---|---|
-| Play / Click / Ride frame parsing, mapping, virtual gear, repeat on hold, lifecycle (disconnection, shutdown, stuck clients, configuration) | Tested (793 automated tests, hand-built frames) |
+| Play / Click / Ride frame parsing, mapping, virtual gear, repeat on hold, lifecycle (disconnection, shutdown, stuck clients, configuration) | Tested (838 automated tests, hand-built frames) |
 | UI language: French if the system is in French (fr-FR, fr-BE, fr-CH, fr-CA…), English otherwise; Automatic / Français / English selector in the advanced options (applied on restart). Texts are in `src/ShiftBridge.Core/Localization/Strings.resx` (English) and `Strings.fr.resx` (French). The Diagnostic log stays in French | Tested (resource consistency, language choice, label rendering); **on-screen rendering not verified** (Windows and Android) |
 | Keyboard, HID remotes, Xbox controllers and joysticks (Windows): open key identity, multi-device merging, XInput/HID mapping, chain up to OBC | Tested with a fake provider |
 | Nintendo Switch Pro Controller over Bluetooth (full 0x30 report, decoding verified on real reports) | Tested on real hardware: buttons, d-pad, sticks, L/R, ZL/ZR |
@@ -60,6 +60,7 @@ A setup assistant does all this on first launch. If something goes wrong: [Troub
 | Setup assistant (0.26) and settings backup (export / import) | Windows: assistant checked on screen; export / import tested (round trip, SRAM keys left out, invalid files); Android and macOS: build (macOS: shared views), **rendering to check** |
 | New in 0.27: copyable diagnostic report and savable log, button tester (nothing is sent to the app), imperial units, per-app trainer settings, a Home list of problems with what to do, dark-themed dialogs (Windows) | Logic tested (report, units, per-app settings, tester); Windows and Android: build, **on-screen rendering to check** |
 | macOS in the background (0.27): menu bar icon showing the gear, gear overlay, open at login, closing hides the window; universal app for Apple Silicon and Intel | Built by CI only; **to check on a Mac** (Intel included) |
+| New in 0.29: a lost trainer is shown everywhere ("Trainer unreachable" with advice and **Retry now**), no repeated log lines during an outage, "Trainer compatibility" card, "Session" line on Home, low battery alert, another ShiftBridge is no longer taken for a controller | Logic tested; Windows: outage and reconnection **checked on screen with a fake trainer**; **to validate with a real trainer**; Android: builds, rendering to check; macOS: CI only |
 | Click v2 wizard, Play encryption | Not implemented |
 
 ## Publishing a release (maintainers)

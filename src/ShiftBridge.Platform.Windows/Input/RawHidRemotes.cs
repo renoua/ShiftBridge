@@ -61,8 +61,6 @@ internal sealed class RawHidRemotes : IDisposable
     private readonly Action<Action> _onWindowThread;
     private readonly Dictionary<nint, Device?> _devices = []; // null = périphérique examiné et ignoré
     private nint _hwnd;
-    private nint _inputBuffer;
-    private int _inputBufferSize;
 
     /// <param name="onWindowThread">Exécute une action sur le fil de la fenêtre de messages (retour d'une recherche asynchrone).</param>
     public RawHidRemotes(InputAggregator aggregator, Action<List<ButtonEvent>> enqueue, Action devicesChanged, Action<string> log,
@@ -107,18 +105,6 @@ internal sealed class RawHidRemotes : IDisposable
     public void Dispose()
     {
         Unregister();
-        if (_inputBuffer != 0) { Marshal.FreeHGlobal(_inputBuffer); _inputBuffer = 0; _inputBufferSize = 0; }
-    }
-
-    private nint InputBuffer(int size)
-    {
-        if (size > _inputBufferSize)
-        {
-            if (_inputBuffer != 0) Marshal.FreeHGlobal(_inputBuffer);
-            _inputBuffer = Marshal.AllocHGlobal(size);
-            _inputBufferSize = size;
-        }
-        return _inputBuffer;
     }
 
     // ---------- Découverte ----------
@@ -235,17 +221,11 @@ internal sealed class RawHidRemotes : IDisposable
     }
 
     /// <summary>WM_INPUT : rapports d'une télécommande (les autres périphériques sont ignorés).</summary>
-    public void OnInput(nint lParam)
+    public void OnReport(nint device, nint buf, uint size)
     {
         if (_hwnd == 0) return;
         uint headerSize = (uint)Marshal.SizeOf<Native.RAWINPUTHEADER>();
-        uint size = 0;
-        if (Native.GetRawInputData(lParam, Native.RID_INPUT, 0, ref size, headerSize) != 0 || size == 0) return;
-        nint buf = InputBuffer((int)size);
-        if (Native.GetRawInputData(lParam, Native.RID_INPUT, buf, ref size, headerSize) == uint.MaxValue) return;
-        var header = Marshal.PtrToStructure<Native.RAWINPUTHEADER>(buf);
-        if (header.Type != Native.RIM_TYPEHID) return;
-        if (GetDevice(header.Device) is not { } dev) return;
+        if (GetDevice(device) is not { } dev) return;
 
         int sizeHid = Marshal.ReadInt32(buf, (int)headerSize);
         int count = Marshal.ReadInt32(buf, (int)headerSize + 4);

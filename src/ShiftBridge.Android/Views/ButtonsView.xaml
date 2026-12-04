@@ -37,11 +37,11 @@
 
                     <!-- Réglages du trainer propres à ce profil d'appli -->
                     <VerticalStackLayout Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsEditingAppProfile}">
-                        <HorizontalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                             <Switch IsToggled="{Binding ProfileTrainerEnabled}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Profile_TrainerOwn}" />
-                            <Label Text="{x:Static loc:Strings.Profile_TrainerOwn}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                            <ctl:InfoButton Heading="{x:Static loc:Strings.Profile_TrainerOwn}" Message="{x:Static loc:Strings.Profile_TrainerOwnTip}" />
-                        </HorizontalStackLayout>
+                            <Label Grid.Column="1" Text="{x:Static loc:Strings.Profile_TrainerOwn}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                            <ctl:InfoButton Grid.Column="2" Heading="{x:Static loc:Strings.Profile_TrainerOwn}" Message="{x:Static loc:Strings.Profile_TrainerOwnTip}" />
+                        </Grid>
                         <VerticalStackLayout Spacing="6" IsVisible="{Binding ProfileTrainerEnabled}">
                             <Label Text="{x:Static loc:Strings.Trainer_GearCount}" Style="{StaticResource Caption}" FontAttributes="Bold" />
                             <Slider Minimum="8" Maximum="24" Value="{Binding ProfileGearCountValue}"
@@ -59,10 +59,10 @@
                             </Grid>
                             <Label Text="{Binding ProfileDrivetrainError}" Style="{StaticResource Caption}" TextColor="{StaticResource Danger}"
                                    IsVisible="{Binding ProfileDrivetrainError, Converter={StaticResource HasText}}" />
-                            <HorizontalStackLayout Spacing="10">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                 <Switch IsToggled="{Binding ProfileAppHandlesShifting}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Trainer_AppShifts}" />
-                                <Label Text="{x:Static loc:Strings.Trainer_AppShifts}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                            </HorizontalStackLayout>
+                                <Label Grid.Column="1" Text="{x:Static loc:Strings.Trainer_AppShifts}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                            </Grid>
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </VerticalStackLayout>
@@ -71,11 +71,11 @@
             <!-- Testeur de touches : rien ne part vers l'appli, l'action déclenchée s'affiche sur la ligne -->
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="6">
-                    <HorizontalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                         <Switch IsToggled="{Binding ButtonTestMode}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Buttons_TestMode}" />
-                        <Label Text="{x:Static loc:Strings.Buttons_TestMode}" VerticalOptions="Center" />
-                        <ctl:InfoButton Heading="{x:Static loc:Strings.Buttons_TestMode}" Message="{x:Static loc:Strings.Buttons_TestModeTip}" />
-                    </HorizontalStackLayout>
+                        <Label Grid.Column="1" Text="{x:Static loc:Strings.Buttons_TestMode}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                        <ctl:InfoButton Grid.Column="2" Heading="{x:Static loc:Strings.Buttons_TestMode}" Message="{x:Static loc:Strings.Buttons_TestModeTip}" />
+                    </Grid>
                     <Label Text="{x:Static loc:Strings.Buttons_TestModeOn}" TextColor="{StaticResource Warning}" IsVisible="{Binding ButtonTestMode}" />
                 </VerticalStackLayout>
             </Border>
@@ -104,14 +104,15 @@
                                           <VerticalStackLayout>
                                             <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="10" Margin="0,4">
                                                 <!-- Voyant d'appui en direct -->
-                                                <BoxView Grid.Column="0" WidthRequest="12" HeightRequest="12" CornerRadius="6" VerticalOptions="Center"
-                                                         Color="{StaticResource Off}">
-                                                    <BoxView.Triggers>
-                                                        <DataTrigger TargetType="BoxView" Binding="{Binding IsPressed}" Value="True">
-                                                            <Setter Property="Color" Value="{StaticResource Accent}" />
+                                                <Label Grid.Column="0" Text="○" FontSize="16" WidthRequest="14" HorizontalTextAlignment="Center" VerticalOptions="Center"
+                                                       TextColor="{StaticResource Off}" AutomationProperties.IsInAccessibleTree="False">
+                                                    <Label.Triggers>
+                                                        <DataTrigger TargetType="Label" Binding="{Binding IsPressed}" Value="True">
+                                                            <Setter Property="Text" Value="●" />
+                                                            <Setter Property="TextColor" Value="{StaticResource Accent}" />
                                                         </DataTrigger>
-                                                    </BoxView.Triggers>
-                                                </BoxView>
+                                                    </Label.Triggers>
+                                                </Label>
                                                 <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
                                                     <Label Text="{Binding Label}" LineBreakMode="WordWrap" />
                                                     <Label Text="{Binding TriggeredText}" TextColor="{StaticResource Accent}" FontAttributes="Bold" FontSize="13"
@@ -121,12 +122,15 @@
                                                         SelectedItem="{Binding Selected}" FontSize="13"
                                                         SemanticProperties.Description="{Binding Label}" />
                                             </Grid>
+                                            <!-- Compatibilité de la touche (infobulle sous Windows) -->
+                                            <Label Text="{Binding Tooltip}" Style="{StaticResource Caption}" Margin="24,0,0,4"
+                                                   IsVisible="{Binding Tooltip, Converter={StaticResource HasText}}" />
                                             <!-- Seulement pour « vitesse + » et « vitesse − » -->
-                                            <HorizontalStackLayout Spacing="6" Margin="22,0,0,4" IsVisible="{Binding CanRepeat}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="22,0,0,4" IsVisible="{Binding CanRepeat}">
                                                 <Switch IsToggled="{Binding RepeatOnHold}" VerticalOptions="Center" Scale="0.8"
                                                         SemanticProperties.Description="{x:Static loc:Strings.Buttons_RepeatHold}" />
-                                                <Label Text="{x:Static loc:Strings.Buttons_RepeatHold}" Style="{StaticResource Caption}" VerticalOptions="Center" />
-                                            </HorizontalStackLayout>
+                                                <Label Grid.Column="1" Text="{x:Static loc:Strings.Buttons_RepeatHold}" Style="{StaticResource Caption}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                                            </Grid>
                                             <!-- Seulement pour « Aller au rapport » : rapport visé -->
                                             <VerticalStackLayout Spacing="2" Margin="22,0,0,6" IsVisible="{Binding CanTarget}">
                                                 <Entry Text="{Binding GearTargetText}" Keyboard="Numeric" WidthRequest="80" HorizontalOptions="Start" FontSize="13"

@@ -28,7 +28,10 @@
             <TextBlock Classes="section" Text="{Binding TrainerSummary}" />
             <TextBlock Classes="detail" Text="{Binding TrainerStatus}" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="accent" Content="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="{x:Static loc:Strings.Trainer_Retry}" Command="{Binding RetryTrainerCommand}" IsVisible="{Binding IsTrainerUnreachable}" />
+            <Button Classes="accent" Content="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}" />
+          </StackPanel>
         </Grid>
       </Border>
       <Border Classes="card">
@@ -36,8 +39,8 @@
           <TextBlock Classes="section" Text="{x:Static loc:Strings.Trainer_ConnTitle}" />
           <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_ConnTip}" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="14">
-            <RadioButton GroupName="trainer" Content="Bluetooth" IsChecked="{Binding UseBluetooth}" />
-            <RadioButton GroupName="trainer" Content="Wi-Fi / Ethernet" IsChecked="{Binding UseWifi}" />
+            <RadioButton GroupName="trainer" Content="{x:Static loc:Strings.Trainer_ConnWifi}" IsChecked="{Binding UseWifi}" />
+            <RadioButton GroupName="trainer" Content="{x:Static loc:Strings.Trainer_ConnBluetooth}" IsChecked="{Binding UseBluetooth}" />
           </StackPanel>
           <StackPanel Spacing="8" IsVisible="{Binding UseBluetooth}">
             <Button Content="{Binding BleScanButtonText}" Command="{Binding ToggleBleScanCommand}" />
@@ -48,6 +51,8 @@
           </StackPanel>
           <StackPanel Spacing="8" IsVisible="{Binding UseWifi}">
             <Button Content="{x:Static loc:Strings.Trainer_BtnFind}" Command="{Binding FindTrainersCommand}" />
+            <TextBlock Classes="detail" Text="{x:Static loc:Strings.Wifi_Searching}" IsVisible="{Binding IsSearchingTrainer}" />
+            <ProgressBar IsIndeterminate="True" Height="4" IsVisible="{Binding IsSearchingTrainer}" />
             <ComboBox ItemsSource="{Binding FoundTrainers}" SelectedItem="{Binding SelectedTrainer}" HorizontalAlignment="Stretch"
                       PlaceholderText="{x:Static loc:Strings.List_TrainersEmpty}"
                       AutomationProperties.Name="{x:Static loc:Strings.Nav_Trainer}" />
@@ -84,6 +89,11 @@
                   AutomationProperties.Name="{x:Static loc:Strings.Trainer_GearCount}" />
         </StackPanel>
       </Border>
+      <!-- Compatibilité du trainer relayé -->
+      <Expander Header="{x:Static loc:Strings.Compat_Title}" HorizontalAlignment="Stretch" IsExpanded="{Binding IsTrainerCompatOpen}"
+                IsVisible="{Binding HasTrainerCompat}">
+        <TextBlock Text="{Binding TrainerCompatText}" TextWrapping="Wrap" LineHeight="22" />
+      </Expander>
       <Expander Header="{x:Static loc:Strings.Common_AdvancedShort}" HorizontalAlignment="Stretch" IsExpanded="{Binding TrainerAdvancedOpen}">
         <StackPanel Spacing="8">
           <CheckBox Content="{x:Static loc:Strings.Trainer_Native}" IsChecked="{Binding NativeZwiftMode}" ToolTip.Tip="{x:Static loc:Strings.Trainer_NativeTip}" />

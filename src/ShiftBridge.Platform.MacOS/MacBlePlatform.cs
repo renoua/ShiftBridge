@@ -208,6 +208,7 @@ public sealed class MacBlePlatform : IBlePlatform, IBleCentral, IAsyncDisposable
         private bool _requested;
         private bool _disposed;
         private volatile bool _running;
+        private readonly DispatchQueue _publishQueue = new("ShiftBridge.Advertisements");
         public bool IsRunning => _running;
         public event Action<BleAdvertisement>? Received;
         public event Action<string>? Stopped { add { } remove { } }
@@ -257,8 +258,16 @@ public sealed class MacBlePlatform : IBlePlatform, IBleCentral, IAsyncDisposable
                 for (nuint i = 0; i < services.Count; i++)
                     uuids.Add(GattUuid(services.GetItem<CBUUID>(i)));
             string? name = (values[CBAdvertisement.DataLocalNameKey] as NSString)?.ToString() ?? peripheral.Name;
-            Received?.Invoke(new BleAdvertisement(new BleDeviceId(PeerId(peripheral)),
-                name, rssi.Int16Value, manufacturer, uuids, serviceData));
+            var advertisement = new BleAdvertisement(new BleDeviceId(PeerId(peripheral)),
+                name, rssi.Int16Value, manufacturer, uuids, serviceData);
+            // Les valeurs sont copiées ci-dessus, sur la file CoreBluetooth ; les abonnés, eux, travaillent sur leur propre file :
+            // la file CoreBluetooth livre aussi les notifications des manettes, qu'un traitement d'annonces retardait.
+            _publishQueue.DispatchAsync(() =>
+            {
+                if (!_running) return;
+                try { Received?.Invoke(advertisement); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } // une exception sur cette file arrêterait l'appli
+            });
         }
     }
 }

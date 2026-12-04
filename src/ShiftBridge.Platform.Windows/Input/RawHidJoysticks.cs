@@ -117,23 +117,6 @@ internal sealed class RawHidJoysticks : IDisposable
     public void Dispose()
     {
         Unregister();
-        if (_inputBuffer != 0) { Marshal.FreeHGlobal(_inputBuffer); _inputBuffer = 0; _inputBufferSize = 0; }
-    }
-
-    // Tampon de WM_INPUT réutilisé (fil de la fenêtre, un seul appelant) : un joystick peut envoyer 1000 rapports par seconde,
-    // soit autant d'allocations natives évitées.
-    private nint _inputBuffer;
-    private int _inputBufferSize;
-
-    private nint InputBuffer(int size)
-    {
-        if (size > _inputBufferSize)
-        {
-            if (_inputBuffer != 0) Marshal.FreeHGlobal(_inputBuffer);
-            _inputBuffer = Marshal.AllocHGlobal(size);
-            _inputBufferSize = size;
-        }
-        return _inputBuffer;
     }
 
     // ---------- Découverte ----------
@@ -248,38 +231,31 @@ internal sealed class RawHidJoysticks : IDisposable
     }
 
     /// <summary>WM_INPUT : un ou plusieurs rapports HID d'un joystick.</summary>
-    public void OnInput(nint lParam)
+    public void OnReport(nint device, nint buf, uint size)
     {
+        if (_hwnd == 0) return; // non enregistré : le rapport concerne un autre lecteur Raw Input (télécommandes)
         uint headerSize = (uint)Marshal.SizeOf<Native.RAWINPUTHEADER>();
-        uint size = 0;
-        if (Native.GetRawInputData(lParam, Native.RID_INPUT, 0, ref size, headerSize) != 0 || size == 0) return;
-        nint buf = InputBuffer((int)size);
-        {
-            if (Native.GetRawInputData(lParam, Native.RID_INPUT, buf, ref size, headerSize) == uint.MaxValue) return;
-            var header = Marshal.PtrToStructure<Native.RAWINPUTHEADER>(buf);
-            if (header.Type != Native.RIM_TYPEHID) return;
-            if (GetDevice(header.Device) is not { } dev) return;
+        if (GetDevice(device) is not { } dev) return;
 
-            int sizeHid = Marshal.ReadInt32(buf, (int)headerSize);
-            int count = Marshal.ReadInt32(buf, (int)headerSize + 4);
-            if (sizeHid <= 0 || count <= 0) return;
-            if ((long)headerSize + 8 + (long)count * sizeHid > size) return; // rapport incohérent : on ne lit pas hors du tampon
-            for (int i = 0; i < count; i++)
+        int sizeHid = Marshal.ReadInt32(buf, (int)headerSize);
+        int count = Marshal.ReadInt32(buf, (int)headerSize + 4);
+        if (sizeHid <= 0 || count <= 0) return;
+        if ((long)headerSize + 8 + (long)count * sizeHid > size) return; // rapport incohérent : on ne lit pas hors du tampon
+        for (int i = 0; i < count; i++)
+        {
+            if (dev.Report.Length != sizeHid) dev.Report = new byte[sizeHid];
+            var report = dev.Report;
+            Marshal.Copy(buf + (int)headerSize + 8 + i * sizeHid, report, 0, sizeHid);
+            bool nintendo = dev.Switch is not null && SwitchProDecoder.CanDecode(report);
+            if (!dev.FirstReportLogged)
             {
-                if (dev.Report.Length != sizeHid) dev.Report = new byte[sizeHid];
-                var report = dev.Report;
-                Marshal.Copy(buf + (int)headerSize + 8 + i * sizeHid, report, 0, sizeHid);
-                bool nintendo = dev.Switch is not null && SwitchProDecoder.CanDecode(report);
-                if (!dev.FirstReportLogged)
-                {
-                    dev.FirstReportLogged = true;
-                    _log($"{dev.Name} : premier rapport reçu (id 0x{report[0]:X2}, {report.Length} octets), " +
-                        (nintendo ? "décodage Nintendo." : "décodage HID générique."));
-                }
-                var pressed = nintendo ? dev.Switch!.Decode(report) : Decode(dev, report);
-                var events = _aggregator.Replace(dev.Source, pressed);
-                if (events.Count > 0) _enqueue(events);
+                dev.FirstReportLogged = true;
+                _log($"{dev.Name} : premier rapport reçu (id 0x{report[0]:X2}, {report.Length} octets), " +
+                    (nintendo ? "décodage Nintendo." : "décodage HID générique."));
             }
+            var pressed = nintendo ? dev.Switch!.Decode(report) : Decode(dev, report);
+            var events = _aggregator.Replace(dev.Source, pressed);
+            if (events.Count > 0) _enqueue(events);
         }
     }
 

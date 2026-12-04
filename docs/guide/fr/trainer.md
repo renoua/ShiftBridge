@@ -21,6 +21,22 @@ ShiftBridge peut l'appliquer lui-même, même si votre application d'entraîneme
 
 Si le trainer se déconnecte, ShiftBridge le reconnecte ; votre application reste connectée à « ShiftBridge Trainer » pendant ce temps.
 
+## Trainer injoignable
+
+Après 30 secondes sans réponse, l'Accueil, la page Trainer et la superposition signalent **Trainer injoignable**, avec la durée, le nombre d'essais et quoi vérifier :
+
+| Conseil affiché | Que faire |
+|---|---|
+| *Introuvable sur le réseau* | Le trainer est éteint, en veille ou sur un autre réseau. |
+| *Visible sur le réseau mais il refuse la connexion* | Une autre appli y est connectée : fermez l'appli du fabricant ou Zwift reliée en Bluetooth. |
+| *Plusieurs trainers possibles* | Choisissez le vôtre sur la page Trainer. |
+
+ShiftBridge continue d'essayer (toutes les minutes au bout de 2 minutes) ; **Relancer** essaie tout de suite. La vitesse choisie pendant la coupure est appliquée à la reconnexion.
+
+## Compatibilité du trainer
+
+Une fois le virtual shifting actif, la section repliable **Compatibilité du trainer** indique comment il est piloté (FTMS ou FE-C), qui applique les vitesses, si la simulation de pente, le mode ERG et la cadence sont annoncés, et les services non relayés à l'appli.
+
 ## Votre braquet
 
 Indiquez le **plateau** et le **pignon** sur lesquels est la chaîne (Zwift Cog : 14 dents, 18 sur les Elite). Zwift recommande le petit plateau ; avec un grand plateau, renseignez-le, sinon les vitesses virtuelles seraient trop dures.

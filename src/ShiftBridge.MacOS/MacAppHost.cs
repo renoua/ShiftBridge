@@ -65,7 +65,11 @@ internal sealed class MacAppHost(Window owner, MacBlePlatform bluetooth) : IAppH
 
     public async Task<bool> ConfirmAsync(string message) => await ShowDialogAsync(message, null) is not null;
 
-    public async Task<bool> ConfirmAsync(string message, string confirmLabel) => await ShowDialogAsync(message, null, confirmLabel) is not null;
+    public async Task<bool> ConfirmAsync(string message, string confirmLabel, bool destructive = false) =>
+        await ShowDialogAsync(message, null, confirmLabel) is not null;
+
+    public bool IsWifiOn => LocalNetwork.HasNetwork;
+    public void RequestWifiOn() => OpenUrl("x-apple.systempreferences:com.apple.Network-Settings.extension");
 
     public Task<string?> PromptTextAsync(string message, string initial) => ShowDialogAsync(message, initial);
 

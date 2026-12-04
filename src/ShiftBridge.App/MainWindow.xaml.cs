@@ -29,9 +29,11 @@ public partial class MainWindow : Window
                 case nameof(MainViewModel.MinimizeToTray): SyncTray(); break;
                 case nameof(MainViewModel.StartWithWindows): StartupRegistration.Apply(_vm.StartWithWindows); break;
                 case nameof(MainViewModel.GearText):
-                case nameof(MainViewModel.ProxyActive): _tray?.SetTooltip(_vm.TrayTooltip); break;
+                case nameof(MainViewModel.ProxyActive):
+                case nameof(MainViewModel.IsTrainerLost): _tray?.SetTooltip(_vm.TrayTooltip); break;
             }
         };
+        _vm.LowBatteryAlert += message => _tray?.Notify(message);
         // Démarrage réduit (réglage ou lancement avec Windows) : réduite avant le premier affichage.
         bool startMinimized = _vm.ShouldStartMinimized || App.LaunchedMinimized;
         if (startMinimized) WindowState = WindowState.Minimized;

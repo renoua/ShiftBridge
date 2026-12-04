@@ -129,12 +129,8 @@ public sealed class BonjourServiceDiscovery : IMdnsServiceDiscovery
         private void OnResolved(object? sender, EventArgs e)
         {
             if (sender is not NSNetService service) return;
-            foreach (var address in service.Addresses ?? [])
+            if (Address(service) is { } host)
             {
-                var bytes = address.ToArray();
-                // Darwin sockaddr_in stores sa_family at byte 1, with the IPv4 address at offset 4.
-                if (bytes.Length < 8 || bytes[1] != 2) continue;
-                var host = new IPAddress(bytes.AsSpan(4, 4)).ToString();
                 var txt = new Dictionary<string, string>();
                 if (service.TxtRecordData is { } record)
                 {
@@ -144,8 +140,27 @@ public sealed class BonjourServiceDiscovery : IMdnsServiceDiscovery
                             txt[key.ToString()] = Encoding.UTF8.GetString(value.ToArray());
                 }
                 Results[service.Name] = new DiscoveredTrainer(service.Name, host, (int)service.Port, txt);
-                break;
             }
+        }
+
+        /// <summary>Adresse IPv4 de préférence, sinon IPv6 (trainer ou appli sur un réseau sans IPv4).</summary>
+        private static string? Address(NSNetService service)
+        {
+            string? v6 = null;
+            foreach (var address in service.Addresses ?? [])
+            {
+                var bytes = address.ToArray();
+                // Darwin sockaddr: sa_family at byte 1 (AF_INET 2, AF_INET6 30).
+                // sockaddr_in: address at offset 4. sockaddr_in6: address at offset 8, scope id at offset 24.
+                if (bytes.Length >= 8 && bytes[1] == 2) return new IPAddress(bytes.AsSpan(4, 4)).ToString();
+                if (bytes.Length >= 28 && bytes[1] == 30 && v6 is null)
+                {
+                    var ip = new IPAddress(bytes.AsSpan(8, 16));
+                    if (ip.IsIPv6LinkLocal) ip.ScopeId = BitConverter.ToUInt32(bytes, 24);
+                    v6 = ip.ToString();
+                }
+            }
+            return v6;
         }
 
         private void Release(NSNetService service)

@@ -80,6 +80,26 @@ public class DirConRelocatorTests
         Assert.Equal(1, searches);
     }
 
+    [Theory]
+    [InlineData("", RelocateOutcome.NotFound, "introuvable")]
+    [InlineData("KICKR@1000", RelocateOutcome.SameAddress, "un autre appareil")]
+    [InlineData("KICKR@2000,KICKR@3000", RelocateOutcome.Ambiguous, "Plusieurs trainers")]
+    public async Task The_search_result_is_kept_and_logged_once(string seen, RelocateOutcome expected, string message)
+    {
+        var found = seen.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Split('@')).Select(p => T(p[0], port: int.Parse(p[1]))).ToList();
+        var relocator = new DirConRelocator("10.0.0.2", 1000, "KICKR", null,
+            (_, _, _) => Task.FromException<ITrainerLink>(new IOException("connexion refusée")),
+            () => Task.FromResult(found), browseInterval: TimeSpan.Zero);
+        var logs = new List<string>();
+        relocator.Log += logs.Add;
+
+        for (int i = 0; i < 3; i++) await Assert.ThrowsAsync<IOException>(() => relocator.ConnectAsync(default));
+
+        Assert.Equal(expected, relocator.LastOutcome);
+        Assert.Contains(message, Assert.Single(logs));
+    }
+
     [Fact]
     public async Task A_connection_timeout_does_not_stop_the_reconnect_loop()
     {

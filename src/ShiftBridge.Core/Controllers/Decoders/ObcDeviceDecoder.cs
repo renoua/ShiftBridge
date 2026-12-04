@@ -18,10 +18,16 @@ public sealed class ObcDeviceDecoder : IButtonDecoder, IPollingDecoder
 
     private static readonly HashSet<ObcButtonId> Known = [.. Buttons];
 
+    /// <summary>
+    /// AppId sous lequel ShiftBridge se présente aux appareils : un périphérique ShiftBridge qui le reçoit ne renvoie pas ses
+    /// appuis à ce client (sinon les deux se les renverraient sans fin).
+    /// </summary>
+    public const string OwnAppId = "shiftbridge";
+
     /// <summary>Version annoncée à l'appareil, renseignée par l'appli au démarrage (Core n'est pas versionné).</summary>
     public static string AppVersion { get; set; } = "";
 
-    public IReadOnlyList<byte[]> InitFrames { get; } = [ObcMessages.EncodeAppInfo(new ObcAppInfo("shiftbridge", AppVersion, []))];
+    public IReadOnlyList<byte[]> InitFrames { get; } = [ObcMessages.EncodeAppInfo(new ObcAppInfo(OwnAppId, AppVersion, []))];
 
     public IReadOnlyList<byte[]> PollFrames => [];
     public TimeSpan PollInterval => Timeout.InfiniteTimeSpan;

@@ -561,8 +561,6 @@
   <data name="Trainer_OpacityName" xml:space="preserve"><value>Overlay background opacity</value></data>
   <data name="Trainer_Native" xml:space="preserve"><value>Zwift native mode</value></data>
   <data name="Trainer_NativeTip" xml:space="preserve"><value>The trainer applies the gear itself via Zwift's virtual shifting protocol (unofficial, documented by third-party projects). If the trainer doesn't offer it, ShiftBridge automatically falls back to FTMS scaling.</value></data>
-  <data name="Trainer_RiderWeight" xml:space="preserve"><value>Rider weight (kg)</value></data>
-  <data name="Trainer_BikeWeight" xml:space="preserve"><value>Bike weight (kg)</value></data>
   <data name="Trainer_WeightsNote" xml:space="preserve"><value>Sent to the trainer in native mode. Applied immediately while virtual shifting is active.</value></data>
   <data name="Trainer_GearCount" xml:space="preserve"><value>Number of gears</value></data>
   <data name="Trainer_GearCountValue" xml:space="preserve"><value>{0} gears</value></data>
@@ -738,7 +736,6 @@
   <data name="Notif_ReopenTitle" xml:space="preserve"><value>ShiftBridge stopped in the background</value></data>
   <data name="Notif_ReopenText" xml:space="preserve"><value>Android did not let it restart on its own. Tap to reopen it.</value></data>
   <data name="Perm_LocationOff" xml:space="preserve"><value>Location is turned off: up to Android 11, Android finds no Bluetooth device without it. Turn on Location in the quick settings.</value></data>
-  <data name="Profile_TrainerTitle" xml:space="preserve"><value>Trainer for this app</value></data>
   <data name="Profile_TrainerOwn" xml:space="preserve"><value>Trainer settings specific to this app</value></data>
   <data name="Profile_TrainerOwnTip" xml:space="preserve"><value>While this app is connected, these settings replace those of the Trainer page (gear count, drivetrain, who handles gears). They come back when it disconnects.</value></data>
   <data name="Trainer_ProfileSettings" xml:space="preserve"><value>Settings of the “{0}” app profile in use: changes made here apply to that profile (Buttons page).</value></data>
@@ -764,13 +761,13 @@
   <data name="Problems_Title" xml:space="preserve"><value>To check</value></data>
   <data name="Problem_Locked" xml:space="preserve"><value>{0} is locked (Click v2 / Ride v2): open the Zwift app, connect the controller for 10 to 30 s, close Zwift completely, then come back.</value></data>
   <data name="Problem_LowBattery" xml:space="preserve"><value>Low battery: {0} ({1} %).</value></data>
-  <data name="Problem_NoControl" xml:space="preserve"><value>The trainer accepts no resistance command (neither FTMS nor FE-C): gears go to the app instead.</value></data>
+  <data name="Problem_NoControl" xml:space="preserve"><value>The trainer accepts no resistance command: gears go to the app instead.</value></data>
   <data name="Problem_NoTrainerApp" xml:space="preserve"><value>Virtual shifting is on but no app uses “ShiftBridge Trainer” yet.</value></data>
   <data name="Problem_NoPeripheral" xml:space="preserve"><value>This Bluetooth adapter cannot be seen by the app and no other output is on: turn on “Wi-Fi / local network”.</value></data>
   <data name="Problem_NoNetwork" xml:space="preserve"><value>No local network: the Wi-Fi outputs and the Wi-Fi trainer cannot work.</value></data>
   <data name="Problem_OpenDevices" xml:space="preserve"><value>Devices</value></data>
-  <data name="Problem_OpenTrainer" xml:space="preserve"><value>See the checklist</value></data>
-  <data name="Problem_OpenApps" xml:space="preserve"><value>Application page</value></data>
+  <data name="Problem_OpenTrainer" xml:space="preserve"><value>Trainer</value></data>
+  <data name="Problem_OpenApps" xml:space="preserve"><value>Application</value></data>
   <data name="Problem_OpenWifi" xml:space="preserve"><value>Wi-Fi settings</value></data>
   <data name="Checklist_Title" xml:space="preserve"><value>No app is using “ShiftBridge Trainer” yet</value></data>
   <data name="Checklist_1" xml:space="preserve"><value>In the training app, choose “ShiftBridge Trainer” as the trainer (power, cadence and controllable trainer), not your trainer under its own name.</value></data>
@@ -788,7 +785,7 @@
   <data name="Proxy_ChooseTrainer" xml:space="preserve"><value>Choose a trainer</value></data>
   <data name="Settings_ShowNextStep" xml:space="preserve"><value>Show the “next step” banner on Home</value></data>
   <data name="Onb_SearchControllers" xml:space="preserve"><value>Search for controllers</value></data>
-  <data name="Ltwoo_PinRejected" xml:space="preserve"><value>PIN code refused: fix it in Settings</value></data>
+  <data name="Ltwoo_PinRejected" xml:space="preserve"><value>PIN code refused: fix it on the Devices page</value></data>
   <data name="Err_TrainerUnreachable" xml:space="preserve"><value>the trainer does not answer at this address. Check that it is on, on the same Wi-Fi network, and that no other app is connected to it.</value></data>
   <data name="Err_TrainerTimeout" xml:space="preserve"><value>no answer from the trainer. Move it closer, wake it up by pedalling, then try again.</value></data>
   <data name="Err_HrTimeout" xml:space="preserve"><value>no answer from the sensor. Wake it up (strap moistened and worn, or watch in broadcast mode), then try again.</value></data>
@@ -806,4 +803,46 @@
   <data name="Mac_LoginItemFailed" xml:space="preserve"><value>Login item not registered: {0}. Add ShiftBridge in System Settings → General → Login Items.</value></data>
   <data name="Keys_Defaults" xml:space="preserve"><value>Default assignments</value></data>
   <data name="Keys_DefaultsHint" xml:space="preserve"><value>Ready for your Zwift controllers</value></data>
+  <data name="Obc_OtherShiftBridge" xml:space="preserve"><value>this is another ShiftBridge, not a controller</value></data>
+  <data name="Trainer_Unreachable" xml:space="preserve"><value>Trainer unreachable</value></data>
+  <data name="Trainer_UnreachableSince" xml:space="preserve"><value>Trainer unreachable for {0} ({1}).</value></data>
+  <data name="Trainer_Attempts_One" xml:space="preserve"><value>{0} attempt</value></data>
+  <data name="Trainer_Attempts_Many" xml:space="preserve"><value>{0} attempts</value></data>
+  <data name="Trainer_Advice_Generic" xml:space="preserve"><value>Check that it is powered on and in range, and that no other app is connected to it.</value></data>
+  <data name="Trainer_Advice_NotFound" xml:space="preserve"><value>Not found on the network: check that it is powered on and on the same network.</value></data>
+  <data name="Trainer_Advice_Refusing" xml:space="preserve"><value>Visible on the network but refusing the connection: close the manufacturer app or Zwift connected over Bluetooth.</value></data>
+  <data name="Trainer_Advice_Ambiguous" xml:space="preserve"><value>Several possible trainers on the network: pick yours on the Trainer page.</value></data>
+  <data name="Trainer_Retry" xml:space="preserve"><value>Retry now</value></data>
+  <data name="Trainer_NameFec" xml:space="preserve"><value>{0} (FE-C)</value></data>
+  <data name="Trainer_ConnWifi" xml:space="preserve"><value>Wi-Fi / Ethernet</value></data>
+  <data name="Trainer_ConnBluetooth" xml:space="preserve"><value>Bluetooth</value></data>
+  <data name="Overlay_TrainerLost" xml:space="preserve"><value>trainer disconnected</value></data>
+  <data name="Mode_TrainerLost" xml:space="preserve"><value>Trainer disconnected: gear applied on reconnection</value></data>
+  <data name="Tray_TooltipTrainerLost" xml:space="preserve"><value>ShiftBridge — trainer disconnected · gear {0}/{1}</value></data>
+  <data name="Onb_LinkTrainerLost" xml:space="preserve"><value>“ShiftBridge Trainer”: trainer disconnected, reconnecting…</value></data>
+  <data name="Onb_LinkTrainerNotStarted" xml:space="preserve"><value>“ShiftBridge Trainer”: not started (see the Trainer page)</value></data>
+  <data name="Problem_ControllerError" xml:space="preserve"><value>{0}: connection failed.</value></data>
+  <data name="Problem_HeartRate" xml:space="preserve"><value>The heart rate sensor could not be connected.</value></data>
+  <data name="Problem_Reconnect" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="Problem_Retry" xml:space="preserve"><value>Try again</value></data>
+  <data name="Compat_Title" xml:space="preserve"><value>Trainer compatibility</value></data>
+  <data name="Compat_ControlFtms" xml:space="preserve"><value>Control: FTMS (standard Bluetooth).</value></data>
+  <data name="Compat_ControlFec" xml:space="preserve"><value>Control: FE-C over Bluetooth (Tacx), presented to the app as FTMS.</value></data>
+  <data name="Compat_ControlNone" xml:space="preserve"><value>Control: none. The trainer only sends measurements.</value></data>
+  <data name="Compat_NativeActive" xml:space="preserve"><value>Gears: applied by the trainer (Zwift virtual shifting).</value></data>
+  <data name="Compat_NativeUnused" xml:space="preserve"><value>Gears: grade adjusted by ShiftBridge. The trainer also offers Zwift virtual shifting, not in use.</value></data>
+  <data name="Compat_NativeAbsent" xml:space="preserve"><value>Gears: grade adjusted by ShiftBridge (no Zwift virtual shifting on this trainer).</value></data>
+  <data name="Compat_Features" xml:space="preserve"><value>Slope simulation: {0} · ERG mode: {1} · Cadence: {2}</value></data>
+  <data name="Compat_FeaturesUnknown" xml:space="preserve"><value>Features: not announced by the trainer.</value></data>
+  <data name="Compat_Yes" xml:space="preserve"><value>yes</value></data>
+  <data name="Compat_No" xml:space="preserve"><value>no</value></data>
+  <data name="Compat_NotRelayed" xml:space="preserve"><value>Services not relayed to the app: {0}</value></data>
+  <data name="Session_Line" xml:space="preserve"><value>Session: {0}</value></data>
+  <data name="Session_Shifts_One" xml:space="preserve"><value>{0} gear change</value></data>
+  <data name="Session_Shifts_Many" xml:space="preserve"><value>{0} gear changes</value></data>
+  <data name="Session_Reconnects_One" xml:space="preserve"><value>{0} reconnection</value></data>
+  <data name="Session_Reconnects_Many" xml:space="preserve"><value>{0} reconnections</value></data>
+  <data name="Session_AvgPower" xml:space="preserve"><value>{0} W average</value></data>
+  <data name="Notif_AlertChannelName" xml:space="preserve"><value>ShiftBridge alerts</value></data>
+  <data name="File_TextType" xml:space="preserve"><value>Text</value></data>
 </root>

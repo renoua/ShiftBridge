@@ -83,8 +83,13 @@ public sealed partial class MainViewModel
         bool controller = new[] { _ble, _tcp, _dircon }.Any(t => t is { HasClient: true });
         ControllerLinkState = controller ? UiState.Ok : UiState.Waiting;
         ControllerLinkText = controller ? Strings.Onb_LinkController : Strings.Onb_LinkControllerWaiting;
-        TrainerLinkState = !_bridge.TrainerProxyActive ? UiState.Off : _bridge.TrainerProxyHasApp ? UiState.Ok : UiState.Waiting;
-        TrainerLinkText = !_bridge.TrainerProxyActive ? Strings.Onb_LinkTrainerOff
+        // Trainer perdu : ce n'est pas « OK », même si l'appli reste reliée à ShiftBridge.
+        TrainerLinkState = !_bridge.TrainerProxyActive ? UiState.Off : IsTrainerLost ? UiState.Warning
+            : _bridge.TrainerProxyHasApp ? UiState.Ok : UiState.Waiting;
+        // Arrêté avec un trainer choisi (démarrage impossible ou pas encore fait) : ne pas dire « aucun trainer choisi ».
+        TrainerLinkText = !_bridge.TrainerProxyActive
+                ? (TrainerState == UiState.Off ? Strings.Onb_LinkTrainerOff : Strings.Onb_LinkTrainerNotStarted)
+            : IsTrainerLost ? Strings.Onb_LinkTrainerLost
             : _bridge.TrainerProxyHasApp ? Strings.Onb_LinkTrainer : Strings.Onb_LinkTrainerWaiting;
     }
 

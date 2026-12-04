@@ -37,6 +37,10 @@ It is **locked**: open Zwift, connect the controller to it for 10 to 30 s, close
 - Over Wi-Fi, the trainer must be on the same network; otherwise, enter its IP address in **Advanced**.
 - "Cannot be controlled": the trainer accepts neither FTMS nor FE-C. Connect the app directly to the trainer.
 
+### Another ShiftBridge is not a controller
+
+Two devices running ShiftBridge nearby (PC and phone) ignore each other: if one still connects to the other, it refuses it and says so on the device line.
+
 ### A keyboard key no longer does anything in other programs
 
 It is assigned in ShiftBridge and therefore **swallowed**. Remove it from the Buttons page, or untick *Swallow assigned keys* (Devices).

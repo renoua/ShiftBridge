@@ -5,11 +5,15 @@ using Windows.Security.Cryptography;
 
 namespace ShiftBridge.Platform.Windows;
 
-/// <summary>Scan BLE actif WinRT. Le watcher est recréé à chaque démarrage.</summary>
+/// <summary>
+/// Scan BLE actif WinRT (les noms de plusieurs manettes n'arrivent que dans la réponse au scan). Le watcher est recréé à chaque
+/// démarrage. Aucune annonce n'est filtrée ici : l'inspecteur et la reconnaissance par le nom les veulent toutes.
+/// </summary>
 internal sealed class WinBleScanner : IBleScanner
 {
     private readonly object _lock = new();
     private BluetoothLEAdvertisementWatcher? _watcher;
+    private static readonly IReadOnlyDictionary<Guid, byte[]> NoServiceData = new Dictionary<Guid, byte[]>();
 
     public event Action<BleAdvertisement>? Received;
     public event Action<string>? Stopped;
@@ -61,24 +65,33 @@ internal sealed class WinBleScanner : IBleScanner
     {
         var adv = args.Advertisement;
 
-        var manufacturer = new List<(ushort, byte[])>();
-        foreach (var md in adv.ManufacturerData)
+        // Des dizaines d'annonces par seconde, la plupart sans données : rien n'est alloué pour ce qui est absent.
+        var sections = adv.ManufacturerData;
+        IReadOnlyList<(ushort, byte[])> manufacturer = [];
+        if (sections.Count > 0)
         {
-            CryptographicBuffer.CopyToByteArray(md.Data, out byte[] data);
-            manufacturer.Add((md.CompanyId, data));
+            var list = new (ushort, byte[])[sections.Count];
+            for (int i = 0; i < list.Length; i++)
+            {
+                var md = sections[i];
+                CryptographicBuffer.CopyToByteArray(md.Data, out byte[] data);
+                list[i] = (md.CompanyId, data);
+            }
+            manufacturer = list;
         }
 
         // Données de service (types AD 0x16, 0x20 et 0x21 : UUID de 16, 32 ou 128 bits, puis les données), comme sur Android.
-        var serviceData = new Dictionary<Guid, byte[]>();
-        foreach (var section in adv.DataSections.Where(s => s.DataType is 0x16 or 0x20 or 0x21))
+        Dictionary<Guid, byte[]>? serviceData = null;
+        foreach (var section in adv.DataSections)
         {
+            if (section.DataType is not (0x16 or 0x20 or 0x21)) continue;
             CryptographicBuffer.CopyToByteArray(section.Data, out byte[] bytes);
-            BleAdvertisementParser.AddServiceData(section.DataType, bytes, serviceData);
+            BleAdvertisementParser.AddServiceData(section.DataType, bytes, serviceData ??= []);
         }
 
         Received?.Invoke(new BleAdvertisement(
             args.BluetoothAddress, adv.LocalName, args.RawSignalStrengthInDBm,
-            manufacturer, [.. adv.ServiceUuids], serviceData));
+            manufacturer, adv.ServiceUuids.Count == 0 ? [] : [.. adv.ServiceUuids], serviceData ?? NoServiceData));
     }
 
     public void Dispose() => Stop();

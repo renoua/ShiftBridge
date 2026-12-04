@@ -169,6 +169,7 @@ internal sealed class WinBleConnection : IBleConnection
             lock (_lock) added = _listening.TryAdd(key, handler);
             if (added) ch.ValueChanged += handler;
         }
+        else Unlisten(key, ch);
 
         var value = mode switch
         {
@@ -176,8 +177,23 @@ internal sealed class WinBleConnection : IBleConnection
             BleNotifyMode.Indicate => GattClientCharacteristicConfigurationDescriptorValue.Indicate,
             _ => GattClientCharacteristicConfigurationDescriptorValue.None,
         };
-        var status = await With(ch.WriteClientCharacteristicConfigurationDescriptorAsync(value).AsTask(), _timeout, Loc.Fmt(Strings.Op_Subscribe, characteristic));
-        if (status != GattCommunicationStatus.Success) throw new IOException(Loc.Fmt(Strings.Err_SubscribeRefused, status));
+        try
+        {
+            var status = await With(ch.WriteClientCharacteristicConfigurationDescriptorAsync(value).AsTask(), _timeout, Loc.Fmt(Strings.Op_Subscribe, characteristic));
+            if (status != GattCommunicationStatus.Success) throw new IOException(Loc.Fmt(Strings.Err_SubscribeRefused, status));
+        }
+        catch
+        {
+            Unlisten(key, ch); // abonnement refusé : pas de gestionnaire qui resterait attaché
+            throw;
+        }
+    }
+
+    private void Unlisten((Guid Service, Guid Char) key, GattCharacteristic ch)
+    {
+        TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs>? handler;
+        lock (_lock) _listening.Remove(key, out handler);
+        if (handler is not null) try { ch.ValueChanged -= handler; } catch { /* liaison fermée */ }
     }
 
     // ---------- Internes ----------
@@ -206,7 +222,14 @@ internal sealed class WinBleConnection : IBleConnection
     {
         if (timeout is null) return await operation;
         try { return await operation.WaitObservedAsync(timeout.Value); }
-        catch (TimeoutException) { throw new IOException(Loc.Fmt(Strings.Err_Timeout, what)); }
+        catch (TimeoutException)
+        {
+            // L'appel WinRT continue : l'appareil ou la session qu'il finirait par rendre doit être libéré, sinon Windows garde
+            // la liaison ouverte et la manette reste « occupée » jusqu'au passage du ramasse-miettes.
+            _ = operation.ContinueWith(late => (late.Result as IDisposable)?.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+            throw new IOException(Loc.Fmt(Strings.Err_Timeout, what));
+        }
     }
 
     private static string Describe(string what, GattCommunicationStatus status, byte? protocolError) => status switch

@@ -21,12 +21,12 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         new UnboundedChannelOptions { SingleReader = true });
     private readonly Task _consumer;
     private readonly Thread _thread;
-    private readonly ManualResetEventSlim _ready = new();
+    private readonly RawInputReader _rawInput = new(); // fil de la fenêtre seulement
     private readonly Native.WndProc _wndProc; // champ : ne doit pas être collecté tant que la fenêtre existe
     private readonly HashSet<ButtonKey> _swallowedForCapture = []; // touches capturées : leur relâchement ne doit pas sortir
     private readonly object _devicesLock = new();
 
-    private nint _hwnd;
+    private volatile nint _hwnd;
     private KeyboardHook? _hook;
     private XInputPoller? _xinput;
     private RawHidJoysticks? _joysticks;
@@ -45,8 +45,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         _consumer = Task.Run(ConsumeAsync);
         _thread = new Thread(MessageLoop) { IsBackground = true, Name = "ShiftBridge.LocalInput" };
         _thread.SetApartmentState(ApartmentState.STA);
-        _thread.Start();
-        _ready.Wait(TimeSpan.FromSeconds(3));
+        _thread.Start(); // sans attendre : la fenêtre applique elle-même la configuration dès qu'elle existe
     }
 
     public event Action? DevicesChanged;
@@ -78,6 +77,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     {
         if (_disposed) return;
         _wantKeyboard = keyboard; _wantGamepads = gamepads;
+        Interlocked.MemoryBarrier(); // voir MessageLoop : ou bien la fenêtre voit la configuration, ou bien on voit la fenêtre
         Post(WmApply);
     }
 
@@ -106,7 +106,6 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     {
         const string className = "ShiftBridgeLocalInputSink";
         nint instance = Native.GetModuleHandleW(null);
-        try
         {
             var wc = new Native.WNDCLASSEX
             {
@@ -124,8 +123,9 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
             _joysticks = new RawHidJoysticks(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), RunOnWindowThread);
             _remotes = new RawHidRemotes(_aggregator, Enqueue, RefreshDevices, m => Log?.Invoke(m), () => _captureNext, RunOnWindowThread);
         }
-        finally { _ready.Set(); }
-        if (_hwnd == 0) return;
+        // Configuration (ou arrêt) demandée pendant la création de la fenêtre : son message n'a pas pu être posté.
+        Interlocked.MemoryBarrier();
+        Post(_disposed ? WmQuit : WmApply);
 
         while (Native.GetMessageW(out var msg, 0, 0, 0) > 0)
         {
@@ -148,8 +148,11 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
                     while (_windowActions.TryDequeue(out var action)) action();
                     return 0;
                 case Native.WM_INPUT: // puis DefWindowProc (obligatoire)
-                    _remotes?.OnInput(lParam);
-                    _joysticks?.OnInput(lParam);
+                    if (_rawInput.TryReadHid(lParam, out var device, out var buffer, out var size))
+                    {
+                        _remotes?.OnReport(device, buffer, size);
+                        _joysticks?.OnReport(device, buffer, size);
+                    }
                     break;
                 case Native.WM_INPUT_DEVICE_CHANGE:
                     _remotes?.OnDeviceChange(wParam, lParam);
@@ -167,6 +170,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
     {
         if (_disposed) return;
 
+        _hook?.SetBound(_bound, _suppress); // des touches ont pu être assignées avant que le hook existe
         if (_wantKeyboard && _hook is { IsInstalled: false } h)
         {
             if (h.Install()) Log?.Invoke("Clavier : écoute des touches assignées activée.");
@@ -194,8 +198,8 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         else
         {
             _joysticks?.Unregister();
-            // XInputPoller n'a pas de pause : on le recrée à la prochaine activation.
-            if (_xinput is not null)
+            // XInputPoller n'a pas de pause : on le recrée à la prochaine activation (seulement s'il avait démarré).
+            if (_xinput is { IsStarted: true })
             {
                 // Arrêt hors de ce thread : il porte aussi le hook clavier, et Windows retire sans prévenir un hook qui ne
                 // répond pas à temps (toutes les touches du système attendent pendant ce temps).
@@ -231,6 +235,7 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         _remotes?.Dispose();
         _xinput?.Dispose();
         _joysticks?.Dispose();
+        _rawInput.Dispose();
     }
 
     // ---------- Événements ----------
@@ -300,6 +305,5 @@ public sealed class WindowsLocalInputProvider : ILocalInputProvider
         await Task.Run(() => _thread.Join(TimeSpan.FromSeconds(2)));
         _queue.Writer.TryComplete();
         await _consumer;
-        _ready.Dispose();
     }
 }

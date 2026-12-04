@@ -101,7 +101,7 @@ public sealed partial class MainViewModel
     private async Task ForgetDeviceAsync(DeviceRowViewModel? row)
     {
         if (row is null) return;
-        if (!await _host.ConfirmAsync(Loc.Fmt(Strings.Dev_ConfirmForget, row.Title), Strings.Confirm_Forget)) return;
+        if (!await _host.ConfirmAsync(Loc.Fmt(Strings.Dev_ConfirmForget, row.Title), Strings.Confirm_Forget, destructive: true)) return;
         await WithDeviceBusyAsync(row, async () =>
         {
             await _bridge.DisconnectAsync(row.Device.Address, forget: true);

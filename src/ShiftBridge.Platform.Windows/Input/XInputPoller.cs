@@ -33,7 +33,23 @@ internal sealed class XInputPoller : IDisposable
         get { lock (_connected) return Enumerable.Range(0, Slots).Where(i => _connected[i]).ToArray(); }
     }
 
+    public bool IsStarted => _task is not null;
+
     public void Start() => _task ??= Task.Run(() => PollAsync(_cts.Token));
+
+    /// <summary>
+    /// Windows 11 ignore timeBeginPeriod pour un processus dont les fenêtres sont réduites ou cachées (le cas habituel ici) :
+    /// la lecture tombait de ~125 à ~64 Hz. On demande que cette résolution reste respectée. Sans effet avant Windows 11.
+    /// </summary>
+    private static void KeepTimerResolutionWhenHidden()
+    {
+        var state = new Native.PROCESS_POWER_THROTTLING_STATE
+        {
+            Version = 1, ControlMask = Native.PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, StateMask = 0,
+        };
+        Native.SetProcessInformation(Native.GetCurrentProcess(), Native.ProcessPowerThrottling,
+            ref state, (uint)System.Runtime.InteropServices.Marshal.SizeOf<Native.PROCESS_POWER_THROTTLING_STATE>());
+    }
 
     private async Task PollAsync(CancellationToken ct)
     {
@@ -91,7 +107,8 @@ internal sealed class XInputPoller : IDisposable
                 lock (_connected) any = Array.IndexOf(_connected, true) >= 0;
                 if (any != highRes)
                 {
-                    if (any) Native.timeBeginPeriod(1); else Native.timeEndPeriod(1);
+                    if (any) { KeepTimerResolutionWhenHidden(); Native.timeBeginPeriod(1); }
+                    else Native.timeEndPeriod(1);
                     highRes = any;
                 }
                 await Task.Delay(any ? ActivePollMs : IdlePollMs, ct);

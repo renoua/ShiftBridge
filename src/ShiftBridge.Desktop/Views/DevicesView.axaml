@@ -30,7 +30,7 @@
                 <app:StatusBadge State="{Binding State}" />
                 <StackPanel Grid.Column="1" Spacing="4" ToolTip.Tip="{Binding Detail}">
                   <TextBlock Classes="section" Text="{Binding Title}" />
-                  <TextBlock Classes="detail" Text="{Binding StateText}" />
+                  <TextBlock Classes="detail" Text="{Binding StateText}" TextWrapping="Wrap" />
                   <TextBlock Classes="detail" Text="{Binding BatteryText}" IsVisible="{Binding HasBattery}" />
                 </StackPanel>
                 <!-- Actions principales visibles ; renommer, vibrer et oublier dans le menu ⋯ (Oublier n'est plus à un clic par erreur) -->

@@ -81,10 +81,10 @@
                     </Grid>
                     <Button Text="{x:Static loc:Strings.Settings_OpenDiagnostic}" Command="{Binding NavigateCommand}" CommandParameter="diagnostic" HorizontalOptions="Start" />
                     <Button Text="{x:Static loc:Strings.Settings_OpenOnboarding}" Command="{Binding OpenOnboardingCommand}" HorizontalOptions="Start" />
-                    <HorizontalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                         <Switch IsToggled="{Binding ShowNextStepBanner}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Settings_ShowNextStep}" />
-                        <Label Text="{x:Static loc:Strings.Settings_ShowNextStep}" VerticalOptions="Center" LineBreakMode="WordWrap" />
-                    </HorizontalStackLayout>
+                        <Label Grid.Column="1" Text="{x:Static loc:Strings.Settings_ShowNextStep}" VerticalOptions="Center" LineBreakMode="WordWrap" />
+                    </Grid>
                     <Label Style="{StaticResource Caption}" Text="{x:Static loc:Strings.Settings_ToolsHelp}" />
                     <Button Text="{x:Static loc:Strings.Settings_PrivacyPolicy}" Command="{Binding OpenPrivacyPolicyCommand}" HorizontalOptions="Start" Margin="0,8,0,0" />
                     <Label Style="{StaticResource Caption}" Text="{x:Static loc:Strings.Settings_PrivacyHelp}" />

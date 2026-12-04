@@ -7,7 +7,7 @@ Tous les fichiers se téléchargent depuis la page des [**versions (Releases)**]
 | Système | Fichier | Configuration requise |
 |---|---|---|
 | Windows | `ShiftBridge.exe` | Windows 10 (version 2004) ou plus récent, Bluetooth Low Energy |
-| Android | `ShiftBridge-X.Y.Z.apk` | Android 6.0 ou plus récent |
+| Android | `ShiftBridge-X.Y.Z.apk` | Android 7.0 ou plus récent |
 | macOS | `ShiftBridge-macos.dmg` | macOS 13 ou plus récent, Mac Apple Silicon ou Intel |
 
 ## Windows

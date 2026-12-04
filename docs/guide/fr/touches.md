@@ -42,7 +42,7 @@ Sous Windows, après avoir activé le clavier ou les manettes de jeu dans [Appar
 2. appuyez sur la touche ou le bouton voulu (le clavier est suspendu pendant la capture) ;
 3. choisissez son action.
 
-Une touche ajoutée peut être retirée avec le bouton **✕ (Retirer cette touche)**. Si une télécommande ne réagit pas, le [rapport de diagnostic](depannage.md#rapport-de-diagnostic) liste ce que Windows voit de vos appareils.
+Une touche ajoutée peut être retirée avec le bouton **✕ (Retirer cette touche)**. Si une télécommande ne réagit pas, le [diagnostic à copier](depannage.md#diagnostic-à-copier) liste ce que Windows voit de vos appareils.
 
 ## Profils par application
 

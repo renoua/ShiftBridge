@@ -3,6 +3,9 @@
 	<!-- dataExtractionRules : aussi exclu du transfert d'appareil à appareil (Android 12+), voir data_extraction_rules.xml -->
 	<application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" />
 
+	<!-- Version visée fixée ici (et non par le SDK) : la changer se décide, avec ses changements de comportement. -->
+	<uses-sdk android:targetSdkVersion="36" />
+
 	<uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 	<!-- Les permissions Wi-Fi ci-dessous imposent implicitement la fonctionnalité wifi : le réseau est facultatif (le BLE suffit). -->
 	<uses-feature android:name="android.hardware.wifi" android:required="false" />

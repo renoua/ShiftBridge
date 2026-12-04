@@ -7,7 +7,7 @@ using Xunit;
 namespace ShiftBridge.Core.Tests;
 
 /// <summary>Tacx NEO Smart (T2800) tel que relevé : pas de FTMS, FE-C sur Bluetooth, puissance et vitesse/cadence.</summary>
-internal sealed class FakeTacxLink(bool withFec = true, bool withZwift = false) : ITrainerLink
+internal sealed class FakeTacxLink(bool withFec = true, bool withZwift = false, bool withFtms = false) : ITrainerLink
 {
     public static readonly Guid TacxVendor = new("669aa501-0c08-969e-e211-86ad5062675f");
     private static Guid S(ushort u) => FtmsCodec.BaseUuid(u);
@@ -26,11 +26,13 @@ internal sealed class FakeTacxLink(bool withFec = true, bool withZwift = false) 
         List<Guid> services = [S(0x180A), S(0x1816), S(0x1818), TacxVendor];
         if (withFec) services.Insert(0, FecCodec.Service);
         if (withZwift) services.Add(ZwiftConstants.CustomService);
+        if (withFtms) services.Add(FtmsCodec.FitnessMachineService);
         return Task.FromResult(services);
     }
 
     public Task<List<(Guid Uuid, byte Props)>> DiscoverCharacteristicsAsync(Guid service) => Task.FromResult(
         service == FecCodec.Service ? new List<(Guid, byte)> { (FecCodec.Rx, DirConProps.Notify), (FecCodec.Tx, DirConProps.Write) }
+        : service == FtmsCodec.FitnessMachineService ? [(FtmsCodec.ControlPoint, (byte)(DirConProps.Write | DirConProps.Indicate))]
         : service == ZwiftConstants.CustomService ?
             [(ZwiftConstants.AsyncCharacteristic, DirConProps.Notify), (ZwiftConstants.SyncRxCharacteristic, DirConProps.Write),
              (ZwiftConstants.SyncTxCharacteristic, DirConProps.Notify)]
@@ -190,6 +192,29 @@ public class FecTests
         var (_, _, proxy, app) = await StartAsync(withFec: false);
         await using var _1 = proxy; await using var _2 = app;
         Assert.Equal(TrainerControl.None, proxy.Control);
+    }
+
+    [Fact]
+    public async Task Fec_pages_sent_to_an_ftms_trainer_follow_the_gears_without_native_mode()
+    {
+        var trainer = new FakeTacxLink(withFec: true, withFtms: true);
+        var model = new VirtualShiftingModel { Gear = 20 };
+        await using var proxy = new DirConTrainerProxy(trainer, model, name: "FecOnFtms");
+        await proxy.StartAsync();
+        await using var app = new DirConClient();
+        await app.ConnectAsync("127.0.0.1", proxy.Port);
+        Assert.Equal(TrainerControl.Ftms, proxy.Control);
+
+        await app.WriteAsync(FecCodec.Tx, Track(3.0));
+        await Until(() => trainer.FecWrites().Count == 1);
+        Assert.True(FecCodec.TryParseTrack(trainer.FecWrites()[0], out short first, out _));
+        Assert.True(first > 300, $"pente envoyée {first}");
+
+        model.Gear = 22;
+        await proxy.ReapplyAsync();
+        await Until(() => trainer.FecWrites().Count == 2);
+        Assert.True(FecCodec.TryParseTrack(trainer.FecWrites()[1], out short second, out _));
+        Assert.True(second > first, $"pente envoyée {second}");
     }
 
     [Fact]

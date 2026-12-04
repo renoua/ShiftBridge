@@ -4,6 +4,7 @@ using Android.Bluetooth;
 using Android.Bluetooth.LE;
 using Android.Content;
 using Android.OS;
+using ShiftBridge.Core.Controllers.Decoders;
 using ShiftBridge.Core.Obc;
 using ShiftBridge.Platform.Obc;
 
@@ -24,6 +25,8 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
     private readonly Dictionary<string, BluetoothDevice> _buttonSubscribers = [];
     private readonly Dictionary<string, BluetoothDevice> _batterySubscribers = [];
     private readonly ObcAppInfoReassembler _appInfo = new();
+    /// <summary>Clients qui sont d'autres ShiftBridge (par adresse) : aucun appui ne leur est envoyé.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _mirrors = new();
     /// <summary>Écritures longues (« prepared writes ») en cours, par client : fragments placés à leur offset, appliqués à l'Execute Write.</summary>
     private readonly Dictionary<string, (Guid Characteristic, byte[] Data)> _preparedWrites = [];
     /// <summary>Notifications restées sans accusé, par client : au-delà de <see cref="MaxMissedNotifications"/>, le client est considéré parti.</summary>
@@ -78,6 +81,7 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
         obc.AddCharacteristic(_buttonState);
         obc.AddCharacteristic(NewCharacteristic(ObcGattUuids.Haptic, GattProperty.Write | GattProperty.WriteNoResponse, GattPermission.Write));
         obc.AddCharacteristic(NewCharacteristic(ObcGattUuids.AppInfo, GattProperty.Write | GattProperty.WriteNoResponse, GattPermission.Write));
+        obc.AddCharacteristic(NewCharacteristic(ObcGattUuids.ShiftBridgeMarker, GattProperty.Read, GattPermission.Read));
         await AddServiceAsync(obc, ct);
 
         // --- Service batterie (optionnel) ---
@@ -159,6 +163,7 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
         _buttonState = null; _batteryLevel = null;
         lock (_lock) { _buttonSubscribers.Clear(); _batterySubscribers.Clear(); _preparedWrites.Clear(); _missedNotifications.Clear(); }
         _appInfo.Clear();
+        _mirrors.Clear();
         CurrentAppInfo = null;
         AdvertisedName = null;
         ClientsChanged?.Invoke();
@@ -169,7 +174,7 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
     {
         _lastButtonState = message;
         BluetoothDevice[] targets;
-        lock (_lock) targets = [.. _buttonSubscribers.Values];
+        lock (_lock) targets = [.. _buttonSubscribers.Values.Where(d => !_mirrors.ContainsKey(d.Address!))];
         if (_server is null || _buttonState is null || targets.Length == 0) return;
 
         foreach (var device in targets)
@@ -269,6 +274,7 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
             count = _buttonSubscribers.Count;
         }
         _appInfo.Remove(device.Address!);
+        _mirrors.TryRemove(device.Address!, out _);
         if (changed) { Log?.Invoke($"OBC BLE : {count} abonné(s)"); ClientsChanged?.Invoke(); }
     }
 
@@ -326,6 +332,13 @@ internal sealed class AndroidObcPeripheral(Context context) : IObcTransport
             // App Info dépasse souvent la MTU : on réassemble les écritures successives de ce client.
             foreach (var info in _appInfo.Feed(device.Address!, value, System.Environment.TickCount64))
             {
+                if (info.AppId == ObcDeviceDecoder.OwnAppId)
+                {
+                    _mirrors[device.Address!] = true;
+                    Log?.Invoke("OBC BLE : un autre ShiftBridge s'est connecté, aucun appui ne lui est envoyé.");
+                    continue;
+                }
+                _mirrors.TryRemove(device.Address!, out _);
                 CurrentAppInfo = info;
                 Log?.Invoke($"App Info : {info.AppId} {info.AppVersion}");
                 AppInfoReceived?.Invoke(info);

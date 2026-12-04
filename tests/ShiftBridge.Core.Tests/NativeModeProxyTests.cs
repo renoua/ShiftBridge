@@ -224,6 +224,43 @@ public class NativeModeProxyTests
         Assert.True(sent.CwRaw > 51);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Gear_changes_during_an_outage_send_nothing_and_report_no_fallback(bool native)
+    {
+        await using var trainer = new FakeTrainer { WithZwiftService = native };
+        int attempt = 0;
+        var link = new ReconnectingTrainerLink(async ct =>
+        {
+            if (Interlocked.Increment(ref attempt) > 1) throw new IOException("trainer éteint");
+            var c = new DirConClient();
+            await c.ConnectAsync("127.0.0.1", trainer.Port, ct);
+            return c;
+        }, initialDelay: TimeSpan.FromMilliseconds(50), maxDelay: TimeSpan.FromMilliseconds(50), silenceTimeout: TimeSpan.FromMinutes(5));
+        await link.ConnectAsync();
+        var model = new VirtualShiftingModel { Gear = 12 };
+        var proxy = new DirConTrainerProxy(link, model, name: "Outage");
+        var logs = new List<string>();
+        proxy.Log += m => { lock (logs) logs.Add(m); };
+        await proxy.StartAsync();
+        await using var app = new DirConClient();
+        await app.ConnectAsync("127.0.0.1", proxy.Port);
+        await using var _1 = link; await using var _2 = proxy;
+        await app.WriteAsync(FtmsCodec.ControlPoint, SimClimb);
+
+        trainer.DropAllConnections();
+        await Until(() => link.State == LinkState.Reconnecting);
+        for (int gear = 13; gear < 18; gear++) { model.Gear = gear; await proxy.ReapplyAsync(); }
+        await Task.Delay(300);
+
+        lock (logs)
+        {
+            Assert.DoesNotContain(logs, l => l.Contains("Envoi Control Point"));
+            Assert.DoesNotContain(logs, l => l.Contains("Canal natif Zwift perdu"));
+        }
+    }
+
     [Fact]
     public async Task After_a_trainer_drop_the_native_session_is_reopened_and_gear_and_simulation_are_resent()
     {

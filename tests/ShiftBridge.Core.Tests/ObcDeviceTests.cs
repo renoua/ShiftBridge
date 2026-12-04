@@ -84,6 +84,45 @@ public class ObcDeviceTests
     }
 
     [Fact]
+    public void Our_own_advertisement_is_never_a_controller() =>
+        Assert.Null(ControllerCatalog.Identify(FakeBleScanner.Adv(0x44, "ShiftBridge", services: [ObcGattUuids.Service])));
+
+    [Fact]
+    public async Task Another_ShiftBridge_under_any_name_is_refused_after_connecting()
+    {
+        var conn = new FakeBleConnection(new BleServiceInfo(ObcGattUuids.Service,
+            [new(ObcGattUuids.ButtonState, 0x10), new(ObcGattUuids.AppInfo, 0x08), new(ObcGattUuids.ShiftBridgeMarker, 0x02)]));
+        await using var c = new BleButtonController(new FakeBleCentral { Connection = conn },
+            new DiscoveredController(0x45, "DESKTOP-1234", ControllerKind.ObcDevice, -50), ControllerSpec.For(ControllerKind.ObcDevice)!);
+        int refused = 0;
+        c.Refused += () => Interlocked.Increment(ref refused);
+        c.Start();
+        var until = Environment.TickCount64 + 4000;
+        while (Volatile.Read(ref refused) == 0 && Environment.TickCount64 < until) await Task.Delay(10);
+
+        Assert.Equal(1, refused);
+        Assert.False(c.IsRunning);           // malgré la reconnexion automatique
+        Assert.NotNull(c.Problem);
+        Assert.Empty(conn.Writes);           // rien ne lui a été envoyé
+    }
+
+    [Fact]
+    public async Task A_Stages_bike_that_speaks_OpenBikeControl_is_reported_as_such()
+    {
+        var conn = new FakeBleConnection(new BleServiceInfo(ObcGattUuids.Service, [new(ObcGattUuids.ButtonState, 0x10)]));
+        await using var c = new BleButtonController(new FakeBleCentral { Connection = conn },
+            new DiscoveredController(0x46, "Stages Bike 1234", ControllerKind.StagesSb20, -50), ControllerSpec.For(ControllerKind.StagesSb20)!);
+        int found = 0;
+        c.AlternativeServiceFound += () => Interlocked.Increment(ref found);
+        c.Start();
+        var until = Environment.TickCount64 + 4000;
+        while (Volatile.Read(ref found) == 0 && Environment.TickCount64 < until) await Task.Delay(10);
+
+        Assert.Equal(1, found);
+        Assert.False(c.IsRunning);
+    }
+
+    [Fact]
     public void Scanner_keeps_the_model_when_name_and_service_come_in_separate_packets()
     {
         var radio = new FakeBleScanner();

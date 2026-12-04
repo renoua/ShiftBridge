@@ -53,6 +53,10 @@ internal sealed class TrayIcon : IDisposable
         _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
     }
 
+    /// <summary>Bulle de notification (batterie faible) : visible même fenêtre cachée.</summary>
+    public void Notify(string message) =>
+        _icon.ShowBalloonTip(10_000, "ShiftBridge", message, System.Windows.Forms.ToolTipIcon.Warning);
+
     /// <summary>Libellés et coches relus à chaque ouverture : le menu reflète toujours l'état courant.</summary>
     private void RefreshMenu()
     {

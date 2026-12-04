@@ -15,13 +15,16 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <controls:StatusBadge State="{Binding TrainerState}" Margin="0,0,14,0" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
                         <TextBlock Text="{Binding TrainerSummary}" FontSize="15" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding TrainerStatus}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                     </StackPanel>
-                    <Button Grid.Column="2" Content="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}" Padding="18,10">
+                    <Button Grid.Column="2" Content="{x:Static loc:Strings.Trainer_Retry}" Command="{Binding RetryTrainerCommand}" Padding="14,10" Margin="0,0,8,0"
+                            Visibility="{Binding IsTrainerUnreachable, Converter={StaticResource BoolToVis}}" />
+                    <Button Grid.Column="3" Content="{Binding ProxyButtonText}" Command="{Binding ToggleProxyCommand}" Padding="18,10">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                 <Style.Triggers>
@@ -65,8 +68,8 @@
 
                     <Border Background="{StaticResource Bg}" CornerRadius="10" Padding="3" HorizontalAlignment="Left" Margin="0,0,0,14">
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton Content="Wi-Fi / Ethernet" IsChecked="{Binding UseWifi}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
-                            <RadioButton Content="Bluetooth" IsChecked="{Binding UseBluetooth}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
+                            <RadioButton Content="{x:Static loc:Strings.Trainer_ConnWifi}" IsChecked="{Binding UseWifi}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
+                            <RadioButton Content="{x:Static loc:Strings.Trainer_ConnBluetooth}" IsChecked="{Binding UseBluetooth}" GroupName="transport" Style="{StaticResource SegmentedRadio}" />
                         </StackPanel>
                     </Border>
 
@@ -136,6 +139,14 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
+
+            <!-- Compatibilité du trainer relayé (repliée : utile surtout quand quelque chose ne marche pas) -->
+            <Expander Header="{x:Static loc:Strings.Compat_Title}" Style="{StaticResource AdvancedExpander}" Margin="0,0,0,14"
+                      IsExpanded="{Binding IsTrainerCompatOpen}" Visibility="{Binding HasTrainerCompat, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource Card}">
+                    <TextBlock Text="{Binding TrainerCompatText}" TextWrapping="Wrap" LineHeight="22" />
+                </Border>
+            </Expander>
 
             <!-- Avancé : réglages rarement utiles (le cardio est dans Appareils, la superposition dans Réglages) -->
             <Expander Header="{x:Static loc:Strings.Common_AdvancedShort}" Style="{StaticResource AdvancedExpander}" IsExpanded="{Binding TrainerAdvancedOpen}">

@@ -180,5 +180,7 @@ public sealed partial class MainViewModel
     public bool ShouldStartMinimized => _config.StartMinimized;
 
     /// <summary>Texte de l'info-bulle de l'icône : la vitesse virtuelle courante.</summary>
-    public string TrayTooltip => Loc.Fmt(Strings.Tray_Tooltip, _bridge.Gear.Gear, _bridge.Gear.GearCount, _bridge.GearRatio);
+    public string TrayTooltip => IsTrainerLost
+        ? Loc.Fmt(Strings.Tray_TooltipTrainerLost, _bridge.Gear.Gear, _bridge.Gear.GearCount)
+        : Loc.Fmt(Strings.Tray_Tooltip, _bridge.Gear.Gear, _bridge.Gear.GearCount, _bridge.GearRatio);
 }

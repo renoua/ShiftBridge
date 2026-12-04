@@ -45,8 +45,10 @@ internal static class AppRuntime
         _bluetoothReceiver = new BluetoothStateReceiver();
         try
         {
-            global::Android.App.Application.Context.RegisterReceiver(_bluetoothReceiver,
-                new global::Android.Content.IntentFilter(global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged));
+            var filter = new global::Android.Content.IntentFilter(global::Android.Bluetooth.BluetoothAdapter.ActionStateChanged);
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                global::Android.App.Application.Context.RegisterReceiver(_bluetoothReceiver, filter, global::Android.Content.ReceiverFlags.NotExported);
+            else global::Android.App.Application.Context.RegisterReceiver(_bluetoothReceiver, filter);
         }
         catch { _bluetoothReceiver = null; }
     }
@@ -107,7 +109,7 @@ internal sealed class MauiAppHost : IAppHost
 
     public Task<bool> ConfirmAsync(string message) => ConfirmAsync(message, ShiftBridge.Core.Localization.Strings.State_Ok);
 
-    public Task<bool> ConfirmAsync(string message, string confirmLabel) =>
+    public Task<bool> ConfirmAsync(string message, string confirmLabel, bool destructive = false) =>
         MainThread.InvokeOnMainThreadAsync(async () =>
             CurrentPage is { } page && await page.DisplayAlertAsync("ShiftBridge", message, confirmLabel, ShiftBridge.Core.Localization.Strings.Buttons_Cancel));
 

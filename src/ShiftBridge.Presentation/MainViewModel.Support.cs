@@ -108,12 +108,26 @@ public sealed partial class MainViewModel
     {
         var list = new List<ProblemItem>();
 
+        if (IsTrainerUnreachable)
+            list.Add(new ProblemItem(_trainerOutageText, Strings.Trainer_Retry, RetryTrainerCommand));
+
+        foreach (var c in _bridge.Controllers.Where(c => c.State == ControllerState.Error))
+        {
+            string text = Loc.Fmt(Strings.Problem_ControllerError, _bridge.CustomName(c.Info.AddressText) ?? c.Info.Name);
+            if (c.Problem is { Length: > 0 } why) text += " " + why;
+            list.Add(new ProblemItem(text, Strings.Problem_Reconnect, ReconnectControllerCommand, c.Info.AddressText));
+        }
+
+        if (_hrFailed && !HeartRateConnected && ConnectHeartRateCommand.CanExecute(null))
+            list.Add(new ProblemItem(Strings.Problem_HeartRate, Strings.Problem_Retry, ConnectHeartRateCommand));
+
         foreach (var c in _bridge.Controllers.Where(c => c.State == ControllerState.Locked))
             list.Add(new ProblemItem(Loc.Fmt(Strings.Problem_Locked, _bridge.CustomName(c.Info.AddressText) ?? c.Info.Name),
                 Strings.Problem_OpenDevices, NavigateCommand, Pages.Devices));
 
         foreach (var c in _bridge.Controllers.Where(c => c.State == ControllerState.Connected && c.BatteryPercent < BridgeService.LowBatteryPercent))
-            list.Add(new ProblemItem(Loc.Fmt(Strings.Problem_LowBattery, _bridge.CustomName(c.Info.AddressText) ?? c.Info.Name, c.BatteryPercent ?? 0), null, null));
+            list.Add(new ProblemItem(Loc.Fmt(Strings.Problem_LowBattery, _bridge.CustomName(c.Info.AddressText) ?? c.Info.Name, c.BatteryPercent ?? 0),
+                Strings.Problem_OpenDevices, NavigateCommand, Pages.Devices));
 
         if (_bridge.TrainerProxyActive && _bridge.TrainerControlMode == ShiftBridge.Core.Trainer.TrainerControl.None)
             list.Add(new ProblemItem(Strings.Problem_NoControl, Strings.Problem_OpenTrainer, NavigateCommand, Pages.Trainer));

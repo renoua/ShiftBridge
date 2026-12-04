@@ -76,6 +76,23 @@ public class BikeDataTests
     }
 
     [Fact]
+    public void Monitor_reminds_of_a_lasting_stall_less_and_less_often()
+    {
+        var m = new BikeDataMonitor();
+        m.Add(0, 100);
+        m.TakeSummary(100);
+        var reported = new List<string>();
+        for (long t = 30_000; t <= 3_630_000; t += 30_000) // une heure, un relevé toutes les 30 s
+            if (m.TakeSummary(t) is { } line) reported.Add(line);
+        Assert.Equal(["30 s", "1 min", "2 min", "5 min", "10 min", "30 min", "60 min"],
+            reported.Select(l => l[(l.IndexOf("depuis ", StringComparison.Ordinal) + 7)..].TrimEnd('.')));
+
+        m.RestartSilence(3_630_000);                       // trainer reconnecté : on repart de zéro
+        Assert.Null(m.TakeSummary(3_631_000));
+        Assert.Contains("depuis 3 s", m.TakeSummary(3_633_000));
+    }
+
+    [Fact]
     public void Monitor_reports_measurements_not_relayed_to_the_app()
     {
         var m = new BikeDataMonitor();

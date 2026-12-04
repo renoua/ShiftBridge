@@ -5,7 +5,8 @@ namespace ShiftBridge.Core.Trainer;
 /// l'appli, plus long silence et dernière puissance. Permet de vérifier, dans le journal, que les watts arrivent en continu même
 /// pendant une rafale de changements de rapport. Pour ne pas envahir le journal, un résumé n'est rendu que s'il apprend quelque
 /// chose : premier résumé, silence anormal, arrêt complet du flux, journal détaillé, ou au plus tard toutes les
-/// <see cref="RoutineIntervalMs"/>. Thread-safe.
+/// <see cref="RoutineIntervalMs"/>. Un arrêt du flux qui dure est rappelé de plus en plus rarement (voir <see cref="SilenceSteps"/>).
+/// Thread-safe.
 /// </summary>
 public sealed class BikeDataMonitor
 {
@@ -21,6 +22,9 @@ public sealed class BikeDataMonitor
     private int? _lastWatts;
     private int _powerSamples;
     private long _lastSummaryTick = long.MinValue;
+    /// <summary>Durées de silence auxquelles l'arrêt du flux est signalé, puis toutes les 30 min.</summary>
+    private static readonly long[] SilenceSteps = [AbnormalGapMs, 60_000, 120_000, 300_000, 600_000, 1_800_000];
+    private long _nextSilenceReportMs = AbnormalGapMs;
 
     public void Add(long tickMs, int? watts, bool relayed = true)
     {
@@ -28,11 +32,26 @@ public sealed class BikeDataMonitor
         {
             if (_lastTick >= 0) _maxGapMs = Math.Max(_maxGapMs, tickMs - _lastTick);
             _lastTick = tickMs;
+            _nextSilenceReportMs = AbnormalGapMs;
             _count++;
             if (relayed) _relayed++;
             if (watts is { } w) { _lastWatts = w; _powerSamples++; }
         }
     }
+
+    /// <summary>Nouvelle liaison au trainer : le silence se mesure à partir de maintenant, et non depuis la coupure.</summary>
+    public void RestartSilence(long nowMs)
+    {
+        lock (_lock)
+        {
+            if (_lastTick < 0) return;
+            _lastTick = nowMs;
+            _nextSilenceReportMs = AbnormalGapMs;
+            _count = 0; _relayed = 0; _maxGapMs = 0; _powerSamples = 0;
+        }
+    }
+
+    private static string Duration(long ms) => ms < 60_000 ? $"{ms / 1000} s" : $"{ms / 60_000} min";
 
     /// <summary>
     /// Résumé depuis le dernier appel (remis à zéro), ou null s'il n'y a rien d'utile à dire. <paramref name="verbose"/> (journal
@@ -46,7 +65,10 @@ public sealed class BikeDataMonitor
             if (_count == 0)
             {
                 // Flux arrêté depuis le dernier résumé : c'est justement ce qu'on cherche à voir (sans cela, rien ne s'affichait).
-                return _lastTick >= 0 && silenceNow > AbnormalGapMs ? $"Aucune mesure du trainer depuis {silenceNow} ms." : null;
+                if (_lastTick < 0 || silenceNow <= _nextSilenceReportMs) return null;
+                long next = Array.Find(SilenceSteps, s => s > silenceNow);
+                _nextSilenceReportMs = next > 0 ? next : (silenceNow / SilenceSteps[^1] + 1) * SilenceSteps[^1];
+                return $"Aucune mesure du trainer depuis {Duration(silenceNow)}.";
             }
             long maxGap = Math.Max(_maxGapMs, silenceNow);
             bool due = verbose || maxGap > AbnormalGapMs || _lastSummaryTick == long.MinValue
