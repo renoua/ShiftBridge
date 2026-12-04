@@ -204,13 +204,15 @@ public class ControlPointArbiterTests
     public async Task Silent_trainer_times_out_and_does_not_block_following_commands()
     {
         using var rig = new Rig(timeout: TimeSpan.FromMilliseconds(150));
-        byte? timedOut = null;
-        rig.Arbiter.Timeout += op => timedOut = op;
+        // Tous les délais expirés, dans l'ordre : sur une machine lente, la 2e peut avoir expiré elle aussi avant la vérification.
+        var timedOut = new System.Collections.Concurrent.ConcurrentQueue<byte>();
+        rig.Arbiter.Timeout += timedOut.Enqueue;
 
         _ = rig.Arbiter.SubmitFromAppAsync([0x00]);
         _ = rig.Arbiter.SubmitFromAppAsync([0x07]);
         await Until(() => rig.SentCount == 2, 2000);             // la 2e part après le délai, sans réponse à la 1re
-        Assert.Equal((byte)0x00, timedOut);
+        Assert.True(timedOut.TryPeek(out byte first));
+        Assert.Equal((byte)0x00, first);
     }
 
     [Fact]
