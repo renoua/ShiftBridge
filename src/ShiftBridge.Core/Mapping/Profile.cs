@@ -149,6 +149,7 @@ public sealed class Profile
             ("R.Up", ObcButtonId.ShiftUp), ("R.Down", ObcButtonId.ShiftDown),
         ],
         ControllerKind.Ltwoo => [("Up", ObcButtonId.ShiftUp), ("Down", ObcButtonId.ShiftDown)],
+        ControllerKind.ObcDevice => [.. ShiftBridge.Core.Controllers.Decoders.ObcDeviceDecoder.Buttons.Select(id => (id.ToString(), id))],
         _ => [],
     };
 

@@ -3,13 +3,14 @@ using ShiftBridge.Core.Controllers;
 using ShiftBridge.Core.Controllers.Decoders;
 using ShiftBridge.Core.Trainer;
 using ShiftBridge.Platform.Ble;
+using ShiftBridge.Platform.Obc;
 
 namespace ShiftBridge.Platform.Controllers;
 
 /// <summary>
 /// Reconnaît les manettes BLE non Zwift d'après leur annonce. On se fonde sur le NOM : les services qu'elles utilisent
 /// (FEA0, Nordic UART, UUID Onelap partagé avec des vélos Kettler…) sont communs à d'autres appareils.
-/// Exceptions : Shimano (services D-Fly propres à Shimano) et Wheeltop (aucun nom annoncé, préfixe constant des données constructeur).
+/// Exceptions : OpenBikeControl (service propre à ce protocole, prioritaire sur le nom), Shimano (services D-Fly propres à Shimano) et Wheeltop (aucun nom annoncé, préfixe constant des données constructeur).
 /// </summary>
 public static partial class ControllerCatalog
 {
@@ -35,6 +36,9 @@ public static partial class ControllerCatalog
 
         if (WheeltopType(adv) is { } wheeltopType)
             return (ControllerKind.WheeltopEds, $"Wheeltop EDS {wheeltopType} {suffix}");
+
+        if (adv.ServiceUuids.Contains(ObcGattUuids.Service))
+            return (ControllerKind.ObcDevice, name.Length > 0 ? name : $"OpenBikeControl {suffix}");
 
         if (name.Length > 0)
         {

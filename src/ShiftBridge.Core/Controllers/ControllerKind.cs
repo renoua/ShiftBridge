@@ -1,3 +1,5 @@
+using ShiftBridge.Core.Controllers.Decoders;
+
 namespace ShiftBridge.Core.Controllers;
 
 /// <summary>Famille de matériel (regroupement dans l'onglet Appareils).</summary>
@@ -18,6 +20,8 @@ public enum ControllerKind
     CycplusT7h,
     WheeltopEds,
     Ltwoo,
+    /// <summary>Appareil qui expose le service OpenBikeControl (Stages SB200…).</summary>
+    ObcDevice,
 }
 
 public static class ControllerKinds
@@ -26,7 +30,7 @@ public static class ControllerKinds
     {
         ControllerKind.Zwift => ControllerFamily.Zwift,
         ControllerKind.ShimanoDi2 or ControllerKind.SramAxs or ControllerKind.WheeltopEds or ControllerKind.Ltwoo => ControllerFamily.Groupset,
-        ControllerKind.WahooKickrBike or ControllerKind.StagesSb20 or ControllerKind.EliteSquare => ControllerFamily.SmartBike,
+        ControllerKind.WahooKickrBike or ControllerKind.StagesSb20 or ControllerKind.EliteSquare or ControllerKind.ObcDevice => ControllerFamily.SmartBike,
         _ => ControllerFamily.Remote,
     };
 
@@ -35,10 +39,10 @@ public static class ControllerKinds
 
     /// <summary>
     /// Appareil qui n'est QUE une télécommande ou un groupe : il ne doit jamais figurer dans la liste des trainers. Un vélo connecté
-    /// (KICKR Bike, Stages SB20) est aussi un trainer : il reste proposé comme tel.
+    /// (KICKR Bike, Stages SB20 ou SB200) est aussi un trainer : il reste proposé comme tel.
     /// </summary>
     public static bool IsPureRemote(this ControllerKind kind) =>
-        kind is not (ControllerKind.Zwift or ControllerKind.WahooKickrBike or ControllerKind.StagesSb20);
+        kind is not (ControllerKind.Zwift or ControllerKind.WahooKickrBike or ControllerKind.StagesSb20 or ControllerKind.ObcDevice);
 
     /// <summary>Identifiant court et stable utilisé dans les clés de touches (« ctl:vs200:Up »).</summary>
     public static string Slug(this ControllerKind kind) => kind switch
@@ -54,6 +58,7 @@ public static class ControllerKinds
         ControllerKind.CycplusT7h => "t7h",
         ControllerKind.WheeltopEds => "wheeltop",
         ControllerKind.Ltwoo => "ltwoo",
+        ControllerKind.ObcDevice => "obc",
         _ => "zwift",
     };
 
@@ -94,6 +99,8 @@ public static class ControllerKinds
         ControllerKind.CycplusT7h => Named(kind, Units(["L.", "R."], "ShiftUp", "ShiftDown", "RearArrow", "FrontArrow")),
         ControllerKind.WheeltopEds => Named(kind, Units(["", "L.", "R.", "F."], "Up", "Down", "FineUp", "FineDown")),
         ControllerKind.Ltwoo => Named(kind, "Up", "Down", "Front"),
+        // Mêmes noms et mêmes libellés que les actions : l'appareil envoie déjà des intentions.
+        ControllerKind.ObcDevice => [.. ObcDeviceDecoder.Buttons.Select(id => (id.ToString(), $"Action_{id}"))],
         _ => [],
     };
 }

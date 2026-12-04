@@ -49,6 +49,7 @@ public sealed partial class MainViewModel : ObservableObject
         _mdns = mdns;
         _ui = ui;
         _host = host;
+        ShiftBridge.Core.Controllers.Decoders.ObcDeviceDecoder.AppVersion = host.AppVersion;
         _config = ConfigStore.Load();
         HasLocalInput = localInput is not null;
         _bridge = new BridgeService(_config, platform, localInput, mdns);

@@ -4,6 +4,7 @@ using ShiftBridge.Core.Input;
 using ShiftBridge.Core.Localization;
 using ShiftBridge.Core.Trainer;
 using ShiftBridge.Platform.Ble;
+using ShiftBridge.Platform.Obc;
 
 namespace ShiftBridge.Platform.Controllers;
 
@@ -14,6 +15,12 @@ public sealed record ControllerSpec(
 {
     /// <summary>Caractéristique d'écriture (manettes interrogées, comme L-TWOO).</summary>
     public Guid? WriteCharacteristic { get; init; }
+    /// <summary>Vrai si l'appareil reste utilisable sans cette écriture (App Info OpenBikeControl).</summary>
+    public bool WriteOptional { get; init; }
+    /// <summary>Écriture avec accusé de réception (trames plus longues que le MTU minimal).</summary>
+    public bool WriteWithResponse { get; init; }
+    /// <summary>Service dont la présence est signalée au journal quand <see cref="Service"/> manque.</summary>
+    public Guid? AlternativeService { get; init; }
     /// <summary>Services supplémentaires à découvrir (pour le maintien de liaison).</summary>
     public Func<Guid, bool>? ExtraServiceFilter { get; init; }
     /// <summary>Caractéristique lue à intervalle régulier pour que l'appareil ne coupe pas une liaison inactive.</summary>
@@ -34,12 +41,21 @@ public sealed record ControllerSpec(
         },
         ControllerKind.WahooKickrBike => new(kind, WahooKickrDecoder.Service, [WahooKickrDecoder.Notify], BleNotifyMode.Notify, () => new WahooKickrDecoder()),
         ControllerKind.EliteSquare => new(kind, EliteSquareDecoder.Service, [EliteSquareDecoder.Notify43, EliteSquareDecoder.Notify45], BleNotifyMode.Notify, () => new EliteSquareDecoder()),
-        ControllerKind.StagesSb20 => new(kind, StagesSb20Decoder.Service, [StagesSb20Decoder.Notify], BleNotifyMode.Notify, () => new StagesSb20Decoder()),
+        ControllerKind.StagesSb20 => new(kind, StagesSb20Decoder.Service, [StagesSb20Decoder.Notify], BleNotifyMode.Notify, () => new StagesSb20Decoder())
+        {
+            AlternativeService = ObcGattUuids.Service, // un SB200 annoncé sans l'UUID OpenBikeControl porterait le même nom
+        },
         ControllerKind.CycplusT7h => new(kind, BleUuids.NordicUartService, [BleUuids.NordicUartTx], BleNotifyMode.Notify, () => new CycplusT7hDecoder()),
         ControllerKind.WheeltopEds => new(kind, BleUuids.NordicUartService, [BleUuids.NordicUartTx], BleNotifyMode.Notify, () => new WheeltopEdsDecoder()),
         ControllerKind.Ltwoo => new(kind, BleUuids.NordicUartService, [BleUuids.NordicUartTx], BleNotifyMode.Notify, () => new LtwooDecoder(pin))
         {
             WriteCharacteristic = BleUuids.NordicUartRx,
+        },
+        ControllerKind.ObcDevice => new(kind, ObcGattUuids.Service, [ObcGattUuids.ButtonState], BleNotifyMode.Notify, () => new ObcDeviceDecoder())
+        {
+            WriteCharacteristic = ObcGattUuids.AppInfo,
+            WriteOptional = true,
+            WriteWithResponse = true,
         },
         _ => null,
     };
@@ -185,12 +201,14 @@ public sealed class BleButtonController : IController
         _connection.Log += m => Log?.Invoke(m);
 
         _services = await _connection.DiscoverAsync(
-            uuid => uuid == _spec.Service || (_spec.ExtraServiceFilter?.Invoke(uuid) ?? false), strict: true, ct: ct);
+            uuid => uuid == _spec.Service || uuid == _spec.AlternativeService || (_spec.ExtraServiceFilter?.Invoke(uuid) ?? false), strict: true, ct: ct);
         var service = _services.FirstOrDefault(s => s.Uuid == _spec.Service);
         var present = service is null ? [] : _spec.Characteristics.Where(c => service.Characteristics.Any(x => x.Uuid == c)).ToList();
+        if (service is null && _spec.AlternativeService is { } other && _services.Any(s => s.Uuid == other))
+            Log?.Invoke($"{Info.Name} : service OpenBikeControl trouvé sur un appareil reconnu comme {Info.Kind} (à signaler, avec ce journal)");
         if (service is null || present.Count == 0)
             throw new IOException(Strings.Err_ControllerServiceMissing);
-        if (_spec.WriteCharacteristic is { } w && service.Characteristics.All(x => x.Uuid != w))
+        if (!_spec.WriteOptional && _spec.WriteCharacteristic is { } w && service.Characteristics.All(x => x.Uuid != w))
             throw new IOException(Strings.Err_ControllerServiceMissing);
 
         // Le gestionnaire ValueChanged est posé AVANT d'activer les notifications pour ne perdre aucune trame.
@@ -198,7 +216,9 @@ public sealed class BleButtonController : IController
         Log?.Invoke($"{Info.Name} : notifications activées");
 
         _linkCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (_decoder is IPollingDecoder polling) await StartPollingAsync(polling, _linkCts.Token);
+        // Écriture facultative et caractéristique absente : rien à envoyer.
+        if (_decoder is IPollingDecoder polling && (_spec.WriteCharacteristic is not { } target || service.Characteristics.Any(x => x.Uuid == target)))
+            await StartPollingAsync(polling, _linkCts.Token);
         if (_spec.KeepAliveCharacteristic is not null) _ = KeepAliveLoopAsync(_linkCts.Token);
 
         _ = ReadBatteryAsync(); // best-effort
@@ -216,7 +236,11 @@ public sealed class BleButtonController : IController
 
     private async Task StartPollingAsync(IPollingDecoder polling, CancellationToken ct)
     {
-        foreach (var f in polling.InitFrames) await WriteAsync(f);
+        foreach (var f in polling.InitFrames)
+        {
+            try { await WriteAsync(f); }
+            catch (Exception ex) when (_spec.WriteOptional) { Log?.Invoke($"{Info.Name} : présentation à l'appareil impossible ({ex.Message})"); }
+        }
         _ = Task.Run(async () =>
         {
             int i = 0;
@@ -243,7 +267,7 @@ public sealed class BleButtonController : IController
         await _writeGate.WaitAsync();
         try
         {
-            await connection.WriteAsync(_spec.Service, chr, data, withResponse: false);
+            await connection.WriteAsync(_spec.Service, chr, data, withResponse: _spec.WriteWithResponse);
             if (VerboseFrames) Frame?.Invoke($"{Info.Name} > {Convert.ToHexString(data)}");
         }
         finally { _writeGate.Release(); }
@@ -348,8 +372,8 @@ public sealed class BleButtonController : IController
             foreach (var n in frame.Taps) taps.Add(KeyFor(n));
         }
 
-        if (raw is not null && (VerboseFrames || events.Count > 0 || taps.Count > 0 || _frameCount == 1))
-            Frame?.Invoke($"{Info.Name} < {Convert.ToHexString(raw)}");
+        if (raw is not null && (VerboseFrames || events.Count > 0 || taps.Count > 0 || _frameCount == 1 || frame.Detail is not null))
+            Frame?.Invoke($"{Info.Name} < {Convert.ToHexString(raw)}{(frame.Detail is { } note ? $" ({note})" : "")}");
         else if (raw is null && taps.Count > 0)
             Frame?.Invoke($"{Info.Name} : {string.Join(", ", frame.Taps)}{(frame.Detail is { } detail ? $" ({detail})" : "")}");
 

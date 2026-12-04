@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using ShiftBridge.Core.Controllers;
 using ShiftBridge.Platform.Ble;
 
 namespace ShiftBridge.Platform.Controllers;
@@ -9,6 +11,9 @@ public sealed class ControllerScanner(BleAdvertisementHub hub) : IDisposable
     // simultanés créaient deux abonnements dont un, perdu, maintenait la recherche active pour toujours.
     private readonly object _gate = new();
     private IDisposable? _subscription;
+    // Appareils OpenBikeControl : l'UUID et le nom peuvent arriver dans deux paquets (annonce, réponse de scan).
+    private readonly ConcurrentDictionary<BleDeviceId, bool> _obc = new();
+    private readonly ConcurrentDictionary<BleDeviceId, string> _names = new();
 
     public bool IsScanning => Volatile.Read(ref _subscription) is not null;
 
@@ -36,7 +41,22 @@ public sealed class ControllerScanner(BleAdvertisementHub hub) : IDisposable
     private void OnReceived(BleAdvertisement adv)
     {
         foreach (var z in ZwiftScanner.Detect(adv)) DeviceSeen?.Invoke(z);
-        if (ControllerCatalog.Detect(adv) is { } other) DeviceSeen?.Invoke(other);
+        if (Detect(adv) is { } other) DeviceSeen?.Invoke(other);
+    }
+
+    /// <summary>Comme <see cref="ControllerCatalog.Detect"/>, en cumulant ce que les paquets précédents ont appris.</summary>
+    private DiscoveredController? Detect(BleAdvertisement adv)
+    {
+        if (!string.IsNullOrWhiteSpace(adv.LocalName))
+        {
+            if (_names.Count > 500) _names.Clear(); // adresses tournantes des appareils voisins : sans borne, la table grossit sans fin
+            _names[adv.Address] = adv.LocalName.Trim();
+        }
+        var found = ControllerCatalog.Detect(adv);
+        if (found?.Kind == ControllerKind.ObcDevice) _obc[adv.Address] = true;
+        if (!_obc.ContainsKey(adv.Address)) return found;
+        string name = _names.TryGetValue(adv.Address, out var n) ? n : $"OpenBikeControl {adv.Address.NameSuffix}";
+        return new DiscoveredController(adv.Address, name, ControllerKind.ObcDevice, adv.Rssi);
     }
 
     public void Dispose() => Stop();

@@ -52,6 +52,7 @@ These devices are found by **Scan for controllers**, then **Connect**, like a Zw
 | Thinkrider VS200, CYCPLUS BC2 and T7H, Magene Onelap Key | Handlebar remotes |
 | Elite Square, Wheeltop EDS | Trainer or controller buttons |
 | Wahoo KICKR Bike, Stages SB20 | Still offered as trainers too; their buttons connect here in parallel |
+| Stages SB200 and other OpenBikeControl devices (beta) | Detected by their OpenBikeControl service; each button keeps its function by default and can be reassigned. The SB200 also stays offered as a trainer |
 | **Shimano Di2** (D-Fly) | First assign the shifters to D-Fly channels in Shimano's **E-Tube** app (EW-WU111 or wireless rear derailleur). The channels appear on Buttons (short, long, double press). The Di2 also shifts its real gears. |
 | **SRAM AXS / eTap** | Simple mode, no pairing: "Lever (left or right): single press" and "…: double press". Left and right are not told apart, and the derailleur also shifts. |
 | **L-TWOO eRX / eR9** | First enter the groupset's three-character **PIN** in **Advanced**. A wrong code is reported in the log. |

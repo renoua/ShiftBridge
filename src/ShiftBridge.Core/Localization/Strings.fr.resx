@@ -310,6 +310,7 @@
   <data name="Model_CycplusT7h" xml:space="preserve"><value>CYCPLUS T7H</value></data>
   <data name="Model_WheeltopEds" xml:space="preserve"><value>Wheeltop EDS</value></data>
   <data name="Model_Ltwoo" xml:space="preserve"><value>L-TWOO eRX / eR9</value></data>
+  <data name="Model_ObcDevice" xml:space="preserve"><value>OpenBikeControl (Stages SB200…)</value></data>
   <data name="Ctl_di2_Ch1" xml:space="preserve"><value>Canal D-Fly 1</value></data>
   <data name="Ctl_di2_Ch2" xml:space="preserve"><value>Canal D-Fly 2</value></data>
   <data name="Ctl_di2_Ch3" xml:space="preserve"><value>Canal D-Fly 3</value></data>

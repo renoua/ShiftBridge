@@ -52,6 +52,7 @@ Ces appareils sont reconnus par **Rechercher les manettes** puis **Connecter**, 
 | Thinkrider VS200, CYCPLUS BC2 et T7H, Magene Onelap Key | Télécommandes de guidon |
 | Elite Square, Wheeltop EDS | Boutons du trainer ou de la commande |
 | Wahoo KICKR Bike, Stages SB20 | Restent aussi proposés comme trainers ; leurs boutons se connectent ici en parallèle |
+| Stages SB200 et autres appareils OpenBikeControl (bêta) | Reconnus à leur service OpenBikeControl ; chaque bouton garde sa fonction par défaut et peut être réassigné. Le SB200 reste aussi proposé comme trainer |
 | **Shimano Di2** (D-Fly) | Affectez d'abord les palettes à des canaux D-Fly dans l'appli **E-Tube** de Shimano (EW-WU111 ou dérailleur arrière sans fil). Les canaux apparaissent dans Touches (appui court, long, double). La Di2 passe aussi ses vraies vitesses. |
 | **SRAM AXS / eTap** | Mode simple, sans appairage : « Levier (gauche ou droit) : un appui » et « … : deux appuis rapprochés ». Gauche et droite ne sont pas distingués, et le dérailleur passe aussi sa vitesse. |
 | **L-TWOO eRX / eR9** | Saisissez d'abord le **code PIN** à trois caractères du groupe dans **Avancé**. Un code faux est signalé dans le journal. |

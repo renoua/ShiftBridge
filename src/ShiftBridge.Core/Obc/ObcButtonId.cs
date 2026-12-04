@@ -115,6 +115,9 @@ public static class ObcButtonCatalog
     /// <summary>Vrai pour une action propre à ShiftBridge (vitesse centrale, aller au rapport…) : jamais envoyée à l'appli, jamais filtrée par App Info.</summary>
     public static bool IsInternal(ObcButtonId id) => id is ObcButtonId.CenterGear or ObcButtonId.GoToGear or ObcButtonId.ShiftUpBy or ObcButtonId.ShiftDownBy;
 
+    /// <summary>Identifiants proposés à l'affectation, dans l'ordre d'affichage (sans dépendre de la langue).</summary>
+    public static IEnumerable<ObcButtonId> Ids => Table.Select(t => t.Id);
+
     /// <summary>Libellés et catégories pour l'interface, dans la langue courante. Seuls les boutons numériques (appui/relâche) sont proposés.</summary>
     public static IReadOnlyList<(ObcButtonId Id, string Category, string Label)> Assignable =>
         [.. Table.Select(t => (t.Id, Loc.Get(t.CategoryKey), Loc.Get($"Action_{t.Id}")))];

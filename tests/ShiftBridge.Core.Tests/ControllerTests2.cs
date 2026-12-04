@@ -315,6 +315,7 @@ public class NewControllerCatalogTests
         Assert.True(ControllerKind.ShimanoDi2.IsPureRemote());
         Assert.False(ControllerKind.WahooKickrBike.IsPureRemote());
         Assert.False(ControllerKind.StagesSb20.IsPureRemote());
+        Assert.False(ControllerKind.ObcDevice.IsPureRemote());
 
         var scanner = new FakeBleScanner();
         using var hub = new BleAdvertisementHub(scanner);

@@ -35,7 +35,7 @@ Dernière version sur la page des [Releases](https://github.com/renoua/ShiftBrid
 
 Un assistant de démarrage fait tout cela au premier lancement. En cas de problème : [Dépannage](docs/guide/fr/depannage.md).
 
-## État du projet (v0.27.10)
+## État du projet (v0.28.0)
 
 > **Testé avec un matériel limité.** ShiftBridge a été essayé par son auteur sur un petit nombre de manettes, d'appareils et d'applications. D'autres modèles, trainers, firmwares ou applications peuvent se comporter différemment : considérez-le comme une **bêta**. Les retours sont bienvenus (page *Réglages* → journal de diagnostic, puis une [issue GitHub](https://github.com/renoua/ShiftBridge/issues)). Dans le tableau, « à valider sur matériel réel » signifie « pas encore confirmé sur un éventail large de matériel ».
 
@@ -50,7 +50,7 @@ Un assistant de démarrage fait tout cela au premier lancement. En cas de probl�
 | Autres éléments d'interface (superposition enrichie, bandeau de permission Android, icône de notification) | Compile ; **pas encore exercés à l'écran** : à vérifier visuellement |
 | OBC réseau (mDNS + TCP) et DirCon | Testé avec des clients simulés ; **pas encore avec de vraies applications** |
 | Connexion BLE aux manettes, vibration, OBC Bluetooth | Écrit, **à valider sur matériel réel** |
-| Télécommandes et groupes BLE (VS200, BC2, T7H, Onelap Key, Di2, AXS simple, KICKR Bike, Elite Square, SB20, Wheeltop, L-TWOO) et inspecteur Bluetooth (0.19) | Décodeurs et cycle de vie testés avec des trames publiées et un faux BLE ; **jamais essayés avec le vrai matériel** |
+| Télécommandes et groupes BLE (VS200, BC2, T7H, Onelap Key, Di2, AXS simple, KICKR Bike, Elite Square, SB20, SB200 et appareils OpenBikeControl, Wheeltop, L-TWOO) et inspecteur Bluetooth (0.19) | Décodeurs et cycle de vie testés avec des trames publiées et un faux BLE ; **jamais essayés avec le vrai matériel** |
 | Cardio : décodage 0x2A37, recherche, source avec reconnexion, service 0x180D republié par le proxy (lecture locale, écriture refusée), redémarrage du proxy au changement de capteur | Testé avec de faux capteurs et un faux trainer ; **pas encore avec une vraie ceinture, ni avec TPV / Les jeux du cycle** (qu'une appli accepte la FC d'un trainer DirCon est à valider) |
 | Trainers Tacx sans FTMS (NEO Smart T2800, Neo 2T…) : pilotés en **FE-C sur Bluetooth** et vus par l'appli comme un trainer **FTMS** (service de synthèse : commandes et mesures traduites). Le virtual shifting réécrit la pente des pages 0x33, ou passe par le mode natif Zwift si le trainer le propose. Le canal FE-C reste relayé. Un trainer sans FTMS ni FE-C est signalé « non pilotable » (les vitesses repartent alors vers l'appli). Le rapport de compatibilité liste aussi les services non relayés | Codec validé sur les trames réelles d'un NEO T2800 ; proxy testé avec un faux trainer ; **à valider avec TPV sur matériel réel** |
 | Click v2 : codes `0x0A`/`0x0B`, sens des champs du Click v1, seuil des palettes | Hypothèses à confirmer avec le mode Diagnostic |

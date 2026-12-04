@@ -73,9 +73,10 @@ public sealed class BridgeService : IAsyncDisposable
         _vsModel.SetGearCount(Gear.GearCount);
         _scanner.DeviceSeen += d =>
         {
-            bool isNew = _seen.TryAdd(d.Address, d);
+            // Le modèle peut être précisé par un paquet suivant (OpenBikeControl) : l'interface doit alors se rafraîchir.
+            bool changed = !_seen.TryGetValue(d.Address, out var old) || old.Kind != d.Kind;
             _seen[d.Address] = d;
-            if (isNew) DevicesChanged?.Invoke();
+            if (changed) DevicesChanged?.Invoke();
         };
         _scanner.Log += m => Log?.Invoke(m);
         _hub.Log += m => Log?.Invoke(m);
@@ -408,6 +409,11 @@ public sealed class BridgeService : IAsyncDisposable
             }
             return;
         }
+        // Appareil déjà utilisé en OpenBikeControl, vu cette fois par son seul nom (« Stages Bike… ») avant son UUID.
+        if (device.Kind == ControllerKind.StagesSb20)
+            lock (Config.SyncRoot)
+                if (Config.KnownControllerKinds.TryGetValue(device.AddressText, out var known) && known == ControllerKind.ObcDevice)
+                    device = device with { Kind = known };
         var c = CreateController(device);
         if (c is null) { Log?.Invoke($"Modèle de manette non pris en charge : {device.Name}"); return; }
         c.ButtonEvents += ev => InjectEvents(ev, c); // la source sert à ne faire vibrer que la manette appuyée
