@@ -22,7 +22,13 @@ La recherche s'arrête d'elle-même quand toutes les manettes connues sont conne
 
 ### Click v2 et Ride v2 verrouillées
 
-Depuis le firmware 1.3, ces manettes se **verrouillent** environ une minute après la connexion si Zwift ne les a pas « déverrouillées » dans les dernières 24 h. ShiftBridge l'indique (« Verrouillée : à déverrouiller via l'app Zwift ») et reconnecte automatiquement. Pour les déverrouiller :
+Depuis le firmware 1.3, ces manettes se **verrouillent** environ une minute après la connexion si Zwift ne les a pas « déverrouillées » dans les dernières 24 h. Sur la Click v2, seule la manette **gauche** est concernée. Choisissez comment ShiftBridge s'en occupe dans **Appareils → Avancé → Click v2 : verrou de la manette gauche** :
+
+- **Redémarrer la manette gauche chaque minute** (par défaut, expérimental) : ShiftBridge la redémarre avant que le verrou ne tombe. Elle est indisponible quelques secondes à chaque fois ; la droite reste utilisable.
+- **Manette droite seule** : la gauche n'est pas connectée. Dans le profil par défaut, le bouton **B** de la droite passe la vitesse inférieure.
+- **Déverrouiller avec l'appli Zwift** : ShiftBridge signale seulement le verrou.
+
+Pour déverrouiller avec Zwift (valable aussi pour la Ride v2, qui n'a pas les deux premiers modes) :
 
 1. ouvrez l'application Zwift et connectez-y la manette 10 à 30 secondes ;
 2. fermez **complètement** Zwift ;

@@ -302,6 +302,11 @@
   <data name="Ctl_axs_Down" xml:space="preserve"><value>Larger cog (usually left lever)</value></data>
   <data name="Axs_AdvancedLabel" xml:space="preserve"><value>SRAM AXS: advanced mode (experimental)</value></data>
   <data name="Axs_AdvancedHint" xml:space="preserve"><value>Pairs with the derailleur and reads its cog to know the direction of each shift (which lever was used stays unknown). Pairing changes the derailleur key: the SRAM app will have to reconnect. Hold the derailleur AXS button until it blinks, then choose Pair. Applied the next time it connects. In advanced mode, the Buttons page shows “smaller cog / larger cog” (usually right / left lever); nothing is sent when the derailleur is already at the end of the cassette.</value></data>
+  <data name="ClickV2_Label" xml:space="preserve"><value>Click v2: left controller lock</value></data>
+  <data name="ClickV2_RestartLeft" xml:space="preserve"><value>Restart the left controller every minute (no Zwift)</value></data>
+  <data name="ClickV2_RightOnly" xml:space="preserve"><value>Right controller only (B = shift −)</value></data>
+  <data name="ClickV2_ZwiftUnlock" xml:space="preserve"><value>Unlock with the Zwift app (24 h)</value></data>
+  <data name="ClickV2_Hint" xml:space="preserve"><value>The left Click v2 stops working about a minute after connecting unless Zwift unlocked it in the last 24 h. Restarting it takes it offline for a few seconds. “Right controller only” leaves the left one unused and moves shift − to button B (default profile).</value></data>
   <data name="Dev_Pair" xml:space="preserve"><value>Pair</value></data>
   <data name="Model_ShimanoDi2" xml:space="preserve"><value>Shimano Di2</value></data>
   <data name="Model_SramAxs" xml:space="preserve"><value>SRAM AXS / eTap</value></data>
@@ -760,7 +765,7 @@
   <data name="Report_Saved" xml:space="preserve"><value>Log saved.</value></data>
   <data name="Report_SaveFailed" xml:space="preserve"><value>Could not save the log: {0}</value></data>
   <data name="Problems_Title" xml:space="preserve"><value>To check</value></data>
-  <data name="Problem_Locked" xml:space="preserve"><value>{0} is locked (Click v2 / Ride v2): open the Zwift app, connect the controller for 10 to 30 s, close Zwift completely, then come back.</value></data>
+  <data name="Problem_Locked" xml:space="preserve"><value>{0} is locked (Click v2 / Ride v2): open the Zwift app, connect the controller for 10 to 30 s, close Zwift completely, then come back. For a Click v2, you can also choose another lock mode on the Devices page (Advanced).</value></data>
   <data name="Problem_LowBattery" xml:space="preserve"><value>Low battery: {0} ({1} %).</value></data>
   <data name="Problem_NoControl" xml:space="preserve"><value>The trainer accepts no resistance command: gears go to the app instead.</value></data>
   <data name="Problem_NoTrainerApp" xml:space="preserve"><value>Virtual shifting is on but no app uses “ShiftBridge Trainer” yet.</value></data>

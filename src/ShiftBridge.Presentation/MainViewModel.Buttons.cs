@@ -98,6 +98,7 @@ public sealed partial class MainViewModel
     {
         List<ZwiftModel> seen;
         lock (_config.SyncRoot) seen = [.. _config.KnownZwiftModels];
+        ShowClickV2Mode = seen.Contains(ZwiftModel.ClickV2);
         bool added = false;
         foreach (var (b, _, _, _) in ButtonLayout)
         {
@@ -482,6 +483,35 @@ public sealed partial class MainViewModel
         SaveConfig();
         _bridge.RefreshLocalInput();
         RefreshSummaries();
+    }
+
+    // ---------- Verrou de la Click v2 (page Appareils) ----------
+
+    public IReadOnlyList<ClickV2ModeOption> ClickV2ModeOptions { get; } =
+    [
+        new(ClickV2Mode.RestartLeft, Strings.ClickV2_RestartLeft),
+        new(ClickV2Mode.RightOnly, Strings.ClickV2_RightOnly),
+        new(ClickV2Mode.ZwiftUnlock, Strings.ClickV2_ZwiftUnlock),
+    ];
+
+    [ObservableProperty] private ClickV2ModeOption? _selectedClickV2Mode;
+    /// <summary>Une Click v2 a déjà été connectée : le réglage a un sens.</summary>
+    [ObservableProperty] private bool _showClickV2Mode;
+
+    partial void OnSelectedClickV2ModeChanged(ClickV2ModeOption? value)
+    {
+        if (_loading || value is null) return;
+        _ = ApplyClickV2ModeAsync(value.Mode);
+    }
+
+    private async Task ApplyClickV2ModeAsync(ClickV2Mode mode)
+    {
+        var applied = _bridge.SetClickV2ModeAsync(mode); // réglage et profil sont modifiés avant le premier await
+        ReloadRows(); // B de la manette droite a pu changer d'action
+        SaveConfig();
+        RefreshSummaries();
+        try { await applied; }
+        catch (Exception) { /* la manette gauche était déjà coupée */ }
     }
 
     // ---------- Vitesse de répétition (vitesse + / − tenue) ----------

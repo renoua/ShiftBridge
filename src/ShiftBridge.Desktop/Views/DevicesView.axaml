@@ -81,6 +81,12 @@
         <StackPanel Spacing="6">
           <CheckBox Content="{x:Static loc:Strings.Devices_AutoReconnect}" IsChecked="{Binding AutoReconnect}" />
           <CheckBox Content="{x:Static loc:Strings.Devices_Vibration}" IsChecked="{Binding ControllerVibration}" />
+          <StackPanel Spacing="4" IsVisible="{Binding ShowClickV2Mode}">
+            <TextBlock Text="{x:Static loc:Strings.ClickV2_Label}" />
+            <ComboBox ItemsSource="{Binding ClickV2ModeOptions}" SelectedItem="{Binding SelectedClickV2Mode}"
+                      AutomationProperties.Name="{x:Static loc:Strings.ClickV2_Label}" />
+            <TextBlock Text="{x:Static loc:Strings.ClickV2_Hint}" TextWrapping="Wrap" Opacity="0.7" />
+          </StackPanel>
           <CheckBox Content="{x:Static loc:Strings.Axs_AdvancedLabel}" IsChecked="{Binding SramAxsAdvanced}" ToolTip.Tip="{x:Static loc:Strings.Axs_AdvancedHint}" />
           <TextBlock Text="{x:Static loc:Strings.Ltwoo_PinLabel}" />
           <TextBox Text="{Binding LtwooPin}" MaxLength="3" Width="100" HorizontalAlignment="Left" ToolTip.Tip="{x:Static loc:Strings.Ltwoo_PinHint}" />

@@ -42,6 +42,12 @@ public sealed record RepeatSpeedOption(RepeatSpeed Speed, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>Un contournement du verrou de la Click v2 proposé dans la page Appareils.</summary>
+public sealed record ClickV2ModeOption(ClickV2Mode Mode, string Name)
+{
+    public override string ToString() => Name;
+}
+
 /// <summary>Un cran de la barre des vitesses de la superposition.</summary>
 public sealed record GearSegment(int Number, bool IsCurrent, bool IsBelow);
 

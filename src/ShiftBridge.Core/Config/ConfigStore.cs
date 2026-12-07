@@ -146,6 +146,12 @@ public sealed class AppConfig
     /// <summary>Vitesse de répétition des touches vitesse + / − tenues (valable pour toutes les touches).</summary>
     public RepeatSpeed RepeatSpeed { get; set; } = RepeatSpeeds.Default;
 
+    /// <summary>Contournement du verrou Zwift de la Click v2 gauche.</summary>
+    public Zwift.ClickV2Mode ClickV2Mode { get; set; } = Zwift.ClickV2Mode.RestartLeft;
+
+    /// <summary>Adresses des Click v2 gauches déjà vues : ignorées par la recherche en mode « droite seule ».</summary>
+    public List<string> ClickV2LeftDevices { get; set; } = [];
+
     /// <summary>Verrou à prendre pour modifier une liste de la configuration pendant qu'elle peut être sauvegardée.</summary>
     [JsonIgnore]
     public object SyncRoot { get; } = new();
@@ -189,6 +195,8 @@ public sealed class AppConfig
         OverlayOpacity = double.IsFinite(OverlayOpacity) ? Math.Clamp(OverlayOpacity, 0.2, 1.0) : 0.85;
         LastGear = Math.Clamp(LastGear, 0, GearCount);
         if (!Enum.IsDefined(RepeatSpeed)) RepeatSpeed = RepeatSpeeds.Default;
+        if (!Enum.IsDefined(ClickV2Mode)) ClickV2Mode = Zwift.ClickV2Mode.RestartLeft;
+        ClickV2LeftDevices ??= [];
         Units = Localization.UnitFormat.Normalize(Units);
     }
 

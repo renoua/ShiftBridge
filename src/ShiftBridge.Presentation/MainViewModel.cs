@@ -150,6 +150,7 @@ public sealed partial class MainViewModel : ObservableObject
         _includePrereleases = _config.IncludePrereleases;
         _selectedLanguage = LanguageOptions.First(o => o.Code == AppLanguage.Normalize(_config.Language));
         _selectedRepeatSpeed = RepeatSpeedOptions.First(o => o.Speed == _config.RepeatSpeed);
+        _selectedClickV2Mode = ClickV2ModeOptions.First(o => o.Mode == _config.ClickV2Mode);
         // Premier lancement : l'assistant de démarrage s'ouvre à la place de l'Accueil.
         _currentPage = _config.OnboardingCompleted ? Pages.Home : Pages.Onboarding;
         _loading = false;

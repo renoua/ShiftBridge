@@ -302,6 +302,11 @@
   <data name="Ctl_axs_Down" xml:space="preserve"><value>Pignon plus grand (levier gauche en général)</value></data>
   <data name="Axs_AdvancedLabel" xml:space="preserve"><value>SRAM AXS : mode avancé (expérimental)</value></data>
   <data name="Axs_AdvancedHint" xml:space="preserve"><value>Appaire le dérailleur et lit son pignon pour connaître le sens de chaque changement (le levier utilisé reste inconnu). L&apos;appairage change la clé du dérailleur : l&apos;appli SRAM devra se reconnecter. Maintenez le bouton AXS du dérailleur jusqu&apos;au clignotement, puis choisissez Appairer. Appliqué à la prochaine connexion. En mode avancé, la page Touches propose « pignon plus petit / plus grand » (en général levier droit / gauche) ; rien n&apos;est émis quand le dérailleur est déjà en bout de cassette.</value></data>
+  <data name="ClickV2_Label" xml:space="preserve"><value>Click v2 : verrou de la manette gauche</value></data>
+  <data name="ClickV2_RestartLeft" xml:space="preserve"><value>Redémarrer la manette gauche chaque minute (sans Zwift)</value></data>
+  <data name="ClickV2_RightOnly" xml:space="preserve"><value>Manette droite seule (B = vitesse −)</value></data>
+  <data name="ClickV2_ZwiftUnlock" xml:space="preserve"><value>Déverrouiller avec l’appli Zwift (24 h)</value></data>
+  <data name="ClickV2_Hint" xml:space="preserve"><value>La Click v2 gauche cesse de fonctionner environ une minute après sa connexion si Zwift ne l’a pas déverrouillée dans les dernières 24 h. La redémarrer la coupe quelques secondes. « Manette droite seule » laisse la gauche inutilisée et place la vitesse − sur le bouton B (profil par défaut).</value></data>
   <data name="Dev_Pair" xml:space="preserve"><value>Appairer</value></data>
   <data name="Model_ShimanoDi2" xml:space="preserve"><value>Shimano Di2</value></data>
   <data name="Model_SramAxs" xml:space="preserve"><value>SRAM AXS / eTap</value></data>
@@ -760,7 +765,7 @@
   <data name="Report_Saved" xml:space="preserve"><value>Journal enregistré.</value></data>
   <data name="Report_SaveFailed" xml:space="preserve"><value>Enregistrement du journal impossible : {0}</value></data>
   <data name="Problems_Title" xml:space="preserve"><value>À vérifier</value></data>
-  <data name="Problem_Locked" xml:space="preserve"><value>{0} est verrouillée (Click v2 / Ride v2) : ouvrez l'appli Zwift, connectez-y la manette 10 à 30 s, fermez complètement Zwift, puis revenez.</value></data>
+  <data name="Problem_Locked" xml:space="preserve"><value>{0} est verrouillée (Click v2 / Ride v2) : ouvrez l'appli Zwift, connectez-y la manette 10 à 30 s, fermez complètement Zwift, puis revenez. Pour une Click v2, vous pouvez aussi choisir un autre mode dans Appareils (Avancé).</value></data>
   <data name="Problem_LowBattery" xml:space="preserve"><value>Batterie faible : {0} ({1} %).</value></data>
   <data name="Problem_NoControl" xml:space="preserve"><value>Le trainer n'accepte aucune commande de résistance : les vitesses partent vers l'appli.</value></data>
   <data name="Problem_NoTrainerApp" xml:space="preserve"><value>Le virtual shifting est actif mais aucune appli n'utilise encore « ShiftBridge Trainer ».</value></data>

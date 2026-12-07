@@ -15,7 +15,7 @@ Commencez par la liste **À vérifier** de l'Accueil : elle signale les problèm
 
 ### La Click v2 / Ride v2 se déconnecte au bout d'une minute
 
-Elle est **verrouillée** : ouvrez Zwift, connectez-y la manette 10 à 30 s, fermez complètement Zwift, puis revenez dans ShiftBridge. Voir [Appareils](appareils.md#click-v2-et-ride-v2-verrouillées).
+Elle est **verrouillée**. Click v2 : choisissez un mode dans **Appareils → Avancé** (redémarrage de la gauche ou droite seule). Sinon, ouvrez Zwift, connectez-y la manette 10 à 30 s, fermez complètement Zwift, puis revenez dans ShiftBridge. Voir [Appareils](appareils.md#click-v2-et-ride-v2-verrouillées).
 
 ### L'application ne voit pas ShiftBridge
 

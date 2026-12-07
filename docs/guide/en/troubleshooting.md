@@ -15,7 +15,7 @@ Start with the **To check** list on Home: it reports known problems (locked cont
 
 ### The Click v2 / Ride v2 disconnects after a minute
 
-It is **locked**: open Zwift, connect the controller to it for 10 to 30 s, close Zwift completely, then come back to ShiftBridge. See [Devices](devices.md#locked-click-v2-and-ride-v2).
+It is **locked**. Click v2: choose a mode in **Devices → Advanced** (restart the left one, or right one only). Otherwise open Zwift, connect the controller to it for 10 to 30 s, close Zwift completely, then come back to ShiftBridge. See [Devices](devices.md#locked-click-v2-and-ride-v2).
 
 ### The app doesn't see ShiftBridge
 

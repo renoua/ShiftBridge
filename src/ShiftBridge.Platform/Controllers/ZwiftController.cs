@@ -45,6 +45,31 @@ public sealed class ZwiftController : IController
     /// <summary>Si vrai, une manette qui se verrouille (Click v2 gauche) est reconnectée aussitôt.</summary>
     public bool ReconnectOnLock { get; set; } = true;
 
+    /// <summary>Click v2 gauche : la redémarrer avant que le verrou Zwift ne tombe (<see cref="ClickV2Mode.RestartLeft"/>).</summary>
+    public bool RestartBeforeLock { get; set; }
+
+    /// <summary>Redémarrage préventif en cours : la manette revient d'ici quelques secondes.</summary>
+    public bool IsRestarting { get; private set; }
+
+    // Délais du redémarrage préventif (raccourcis par les tests).
+    internal TimeSpan RestartAfter { get; set; } = TimeSpan.FromSeconds(50);
+    /// <summary>Une touche tenue retarde le redémarrage, jusqu'à cette limite.</summary>
+    internal TimeSpan RestartLatest { get; set; } = TimeSpan.FromSeconds(58);
+    /// <summary>Après le handshake, la trame « stopped » est une simple trame d'état.</summary>
+    internal TimeSpan StoppedFrameGrace { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>Verrous tombés malgré le redémarrage avant d'abandonner (évite une boucle de redémarrages inutiles).</summary>
+    private const int MaxEarlyLocks = 3;
+    private static readonly TimeSpan RestartTimeout = TimeSpan.FromSeconds(10);
+
+    private long _rideOnTick;
+    private long _restartTick;
+    private int _restartCount;
+    private int _earlyLocks;
+    private volatile bool _lockSeen;
+
+    private bool IsLeftClickV2 => Info.Type is { Model: ZwiftModel.ClickV2, Side: ZwiftSide.Left };
+
     /// <summary>Journalise toutes les trames de boutons, même au repos (capture détaillée).</summary>
     public bool VerboseFrames { get; set; }
 
@@ -111,8 +136,9 @@ public sealed class ZwiftController : IController
                     bool watchdog = Info.Type.Model == ZwiftModel.Play;
                     while (!_disconnected!.Task.IsCompleted)
                     {
-                        await Task.WhenAny(_disconnected.Task, Task.Delay(2000, ct));
+                        await Task.WhenAny(_disconnected.Task, Task.Delay(IsLeftClickV2 ? 250 : 2000, ct));
                         ct.ThrowIfCancellationRequested();
+                        if (IsLeftClickV2 && State == ControllerState.Connected && await HandleLockAsync(ct)) break;
                         if (watchdog && State == ControllerState.Connected && Environment.TickCount64 - _lastFrameTick > 6000)
                         {
                             Log?.Invoke($"{Info.Name} : aucune notification depuis 6 s, reconnexion");
@@ -125,24 +151,84 @@ public sealed class ZwiftController : IController
             catch (Exception ex)
             {
                 Log?.Invoke($"{Info.Name} : {ex.Message}");
-                SetState(ControllerState.Error);
+                // Pendant un redémarrage, les premiers essais échouent normalement : ni erreur affichée ni attente croissante.
+                if (!IsRestarting) SetState(ControllerState.Error);
+            }
+
+            if (IsRestarting && Environment.TickCount64 - _restartTick > RestartTimeout.TotalMilliseconds)
+            {
+                IsRestarting = false;
+                Log?.Invoke($"{Info.Name} : pas revenue {RestartTimeout.TotalSeconds:0} s après le redémarrage");
+                SetState(ControllerState.Disconnected);
             }
 
             // Liaison fermée D'ABORD : une trame arrivée entre les deux ne peut plus remettre une touche enfoncée.
             await CleanupAsync();
             ReleaseAllButtons();
-            if (!AutoReconnect || ct.IsCancellationRequested) break;
-            if (State != ControllerState.Locked) SetState(ControllerState.Disconnected);
+            // Un redémarrage demandé par ShiftBridge reconnecte même sans reconnexion automatique.
+            if (!AutoReconnect && !IsRestarting || ct.IsCancellationRequested) break;
+            if (State != ControllerState.Locked && !IsRestarting) SetState(ControllerState.Disconnected);
 
+            if (IsRestarting) delayMs = 500;
             try { await Task.Delay(delayMs, ct); } catch (OperationCanceledException) { break; }
             delayMs = Math.Min(delayMs * 2, 15000); // 1 s, 2 s, 4 s … 15 s
         }
+        IsRestarting = false;
         SetState(ControllerState.Disconnected);
+    }
+
+    /// <summary>
+    /// Click v2 gauche connectée : redémarre-t-elle (verrou proche ou déjà tombé), ou faut-il la signaler verrouillée ?
+    /// Vrai quand la liaison doit être refermée.
+    /// </summary>
+    private async Task<bool> HandleLockAsync(CancellationToken ct)
+    {
+        bool locked = _lockSeen;
+        bool restart = RestartBeforeLock && _earlyLocks < MaxEarlyLocks;
+        if (restart)
+        {
+            long elapsed = Environment.TickCount64 - _rideOnTick;
+            bool held;
+            lock (_trackerLock) held = _tracker.Current.Count > 0;
+            bool due = elapsed >= RestartLatest.TotalMilliseconds || elapsed >= RestartAfter.TotalMilliseconds && !held;
+            if (!locked && !due) return false;
+            // Verrou tombé avant l'échéance : le redémarrage précédent n'a pas servi.
+            _earlyLocks = locked ? _earlyLocks + 1 : 0;
+            if (_earlyLocks < MaxEarlyLocks)
+            {
+                await RestartAsync(locked, ct);
+                return true;
+            }
+            Log?.Invoke($"{Info.Name} : le redémarrage n'empêche pas le verrou, abandon. Déverrouillez-la avec Zwift ou choisissez « droite seule ».");
+            locked = true;
+        }
+        if (!locked) return false;
+
+        Log?.Invoke($"{Info.Name} : la manette n'envoie plus ses boutons, verrouillée");
+        SetState(ControllerState.Locked);
+        if (ReconnectOnLock) await Task.Delay(2000, ct);
+        return true;
+    }
+
+    private async Task RestartAsync(bool locked, CancellationToken ct)
+    {
+        _restartTick = Environment.TickCount64;
+        IsRestarting = true;
+        _restartCount++;
+        Log?.Invoke($"{Info.Name} : redémarrage {(locked ? "(verrou tombé)" : "préventif")} n° {_restartCount} (verrou Zwift)");
+        var disconnected = _disconnected!.Task;
+        try { await WriteAsync(ZwiftConstants.ResetCommand, withResponse: false); }
+        catch (Exception ex) { Log?.Invoke($"{Info.Name} : ordre de redémarrage non envoyé ({ex.Message})"); }
+        SetState(ControllerState.Connecting);
+        if (await Task.WhenAny(disconnected, Task.Delay(1000, ct)) != disconnected)
+            Log?.Invoke($"{Info.Name} : la liaison est restée ouverte après l'ordre de redémarrage, reconnexion");
+        ct.ThrowIfCancellationRequested();
     }
 
     private async Task<bool> ConnectOnceAsync(CancellationToken ct)
     {
         _disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _lockSeen = false;
 
         try { _connection = await _central.ConnectAsync(Info.Address, new BleConnectOptions(), ct); }
         catch (BleDeviceNotFoundException) { throw new IOException(Strings.Err_ControllerNotFound); }
@@ -159,6 +245,7 @@ public sealed class ZwiftController : IController
         {
             // Click v2 / Ride v2 non déverrouillés : le service Zwift n'est pas exposé.
             Log?.Invoke($"{Info.Name} : service Zwift absent, manette verrouillée");
+            IsRestarting = false;
             SetState(ControllerState.Locked);
             // Capturé : si la liaison tombe avant les 2 s, une nouvelle connexion a déjà son propre _disconnected, que ce
             // minuteur ne doit pas compléter (il coupait aussitôt la connexion suivante).
@@ -184,11 +271,17 @@ public sealed class ZwiftController : IController
         await _connection.SetNotifyAsync(_service, ZwiftConstants.SyncTxCharacteristic, BleNotifyMode.Indicate);
 
         Interlocked.Exchange(ref _rideOnReplied, 0);
+        _rideOnTick = Environment.TickCount64;
         await WriteAsync(ZwiftConstants.RideOn, withResponse: false);
         Log?.Invoke($"{Info.Name} : handshake RideOn envoyé");
         _ = ReportRideOnReplyAsync(ct);
 
         _ = ReadBatteryAsync(); // best-effort
+        if (IsRestarting)
+        {
+            IsRestarting = false;
+            Log?.Invoke($"{Info.Name} : de retour après {(Environment.TickCount64 - _restartTick) / 1000.0:0.0} s");
+        }
         SetState(ControllerState.Connected);
         return true;
     }
@@ -249,13 +342,13 @@ public sealed class ZwiftController : IController
             return;
         }
 
-        // Trame d'état Click v2 (FF 05 00 EA|FA 05 …, suivie du numéro de série) : réponse au handshake, PAS un verrouillage
-        // (journal réel : elle suit chaque RideOn, la manette continue d'envoyer ses boutons). Le verrouillage se détecte
-        // à l'absence du service Zwift (ConnectOnceAsync).
-        if (data.Length >= 5 && data[0] == 0xFF && data[1] == 0x05 && data[2] == 0x00 && (data[3] is 0xEA or 0xFA) && data[4] == 0x05)
+        // Trame « FF 05 00 EA|FA 05 … » : juste après le handshake, simple trame d'état (journal réel : elle suit chaque RideOn,
+        // la manette continue d'envoyer ses boutons). Plus tard, sur la Click v2 gauche, elle annonce le verrou Zwift.
+        if (ZwiftConstants.IsClickV2StoppedFrame(data))
         {
             Frame?.Invoke($"{Info.Name} < {Hex()}");
-            if (!_statusFrameLogged)
+            if (IsLeftClickV2 && Environment.TickCount64 - _rideOnTick > StoppedFrameGrace.TotalMilliseconds) _lockSeen = true;
+            else if (!_statusFrameLogged)
             {
                 _statusFrameLogged = true;
                 Log?.Invoke($"{Info.Name} : trame d'état Click v2 reçue (ignorée)");
@@ -273,6 +366,9 @@ public sealed class ZwiftController : IController
         }
 
         var frame = ZwiftFrameParser.Parse(Info.Type, data);
+        // La Click v2 gauche relaie aussi les touches de la droite : chaque manette ne compte que les siennes.
+        if (Info.Type.Model == ZwiftModel.ClickV2 && frame?.Pressed is { } relayed)
+            frame = frame with { Pressed = relayed.Where(b => b.IsOnSide(Info.Type.Side)).ToHashSet() };
         List<ButtonEvent>? events = null;
         if (frame?.Pressed is not null) lock (_trackerLock) events = _tracker.Update(frame.Pressed);
         // Seule une trame de boutons pure sert de référence (une trame batterie doit toujours être lue).

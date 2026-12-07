@@ -108,6 +108,12 @@
                             <Switch IsToggled="{Binding ControllerVibration}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Devices_Vibration}" />
                             <Label Text="{x:Static loc:Strings.Devices_Vibration}" VerticalOptions="Center" />
                         </HorizontalStackLayout>
+                        <VerticalStackLayout Spacing="4" IsVisible="{Binding ShowClickV2Mode}">
+                            <Label Text="{x:Static loc:Strings.ClickV2_Label}" />
+                            <Picker ItemsSource="{Binding ClickV2ModeOptions}" ItemDisplayBinding="{Binding Name, x:DataType=vm:ClickV2ModeOption}"
+                                    SelectedItem="{Binding SelectedClickV2Mode}" SemanticProperties.Description="{x:Static loc:Strings.ClickV2_Label}" />
+                            <Label Text="{x:Static loc:Strings.ClickV2_Hint}" Style="{StaticResource Caption}" />
+                        </VerticalStackLayout>
                         <HorizontalStackLayout Spacing="10">
                             <Switch IsToggled="{Binding SramAxsAdvanced}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Axs_AdvancedLabel}" />
                             <Label Text="{x:Static loc:Strings.Axs_AdvancedLabel}" VerticalOptions="Center" />

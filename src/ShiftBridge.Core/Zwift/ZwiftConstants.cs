@@ -17,6 +17,19 @@ public static class ZwiftConstants
     /// <summary>« RideOn » en ASCII : ouvre la session (mode non chiffré).</summary>
     public static readonly byte[] RideOn = [0x52, 0x69, 0x64, 0x65, 0x4F, 0x6E];
 
+    /// <summary>
+    /// Redémarrage de la manette (opcode RESET = 24 des définitions publiques de BikeControl, écrit seul sur SyncRx).
+    /// Déduit des sources, PAS confirmé sur matériel.
+    /// </summary>
+    public static readonly byte[] ResetCommand = [0x18];
+
+    /// <summary>
+    /// Trame « FF 05 00 EA|FA 05 … » de la Click v2 : juste après le handshake c'est une simple trame d'état ; plus tard,
+    /// elle annonce que la manette (verrou Zwift) cesse d'envoyer ses boutons.
+    /// </summary>
+    public static bool IsClickV2StoppedFrame(ReadOnlySpan<byte> data) =>
+        data.Length >= 5 && data[0] == 0xFF && data[1] == 0x05 && data[2] == 0x00 && (data[3] is 0xEA or 0xFA) && data[4] == 0x05;
+
     // Premier octet des notifications
     public const byte MsgPlayNotification = 0x07;
     public const byte MsgEmpty = 0x15;

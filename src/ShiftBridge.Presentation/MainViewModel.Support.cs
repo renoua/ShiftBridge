@@ -79,6 +79,7 @@ public sealed partial class MainViewModel
             ("Reconnexion automatique", _config.AutoReconnect ? "oui" : "non"),
             ("Clavier et télécommandes HID", HasLocalInput ? (_config.KeyboardInputEnabled ? "oui" : "non") : "non disponible"),
             ("Manettes de jeu", HasLocalInput ? (_config.GamepadInputEnabled ? "oui" : "non") : "non disponible"),
+            ("Mode Click v2", _config.ClickV2Mode.ToString()),
             ("SRAM AXS avancé", _config.SramAxsAdvanced ? "oui" : "non"),
             ("Langue / unités", $"{_config.Language ?? "auto"} / {_config.Units}"),
         };

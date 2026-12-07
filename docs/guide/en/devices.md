@@ -22,7 +22,13 @@ Scanning stops on its own once all known controllers are connected. Run **Scan f
 
 ### Locked Click v2 and Ride v2
 
-Since firmware 1.3, these controllers **lock** about a minute after connecting if Zwift has not "unlocked" them in the last 24 hours. ShiftBridge shows it ("Locked: unlock it via the Zwift app") and reconnects automatically. To unlock them:
+Since firmware 1.3, these controllers **lock** about a minute after connecting if Zwift has not "unlocked" them in the last 24 hours. On the Click v2, only the **left** controller is affected. Choose how ShiftBridge deals with it in **Devices → Advanced → Click v2: left controller lock**:
+
+- **Restart the left controller every minute** (default, experimental): ShiftBridge restarts it before the lock kicks in. It is unavailable for a few seconds each time; the right one stays usable.
+- **Right controller only**: the left one is not connected. In the default profile, button **B** on the right one shifts down.
+- **Unlock with the Zwift app**: ShiftBridge only reports the lock.
+
+To unlock with Zwift (also for the Ride v2, which does not have the first two modes):
 
 1. open the Zwift app and connect the controller to it for 10 to 30 seconds;
 2. close Zwift **completely**;

@@ -233,6 +233,7 @@ public sealed class BridgeService : IAsyncDisposable
     public void ResetProfile(string key)
     {
         var fresh = Profile.ZwiftLike();
+        if (key.Length == 0 && Config.ClickV2Mode == ClickV2Mode.RightOnly) SwapRightB(fresh, ObcButtonId.Back, ObcButtonId.ShiftDown);
         if (key.Length == 0) { fresh.Name = _defaultProfile.Name; Profile = fresh; return; }
         lock (Config.SyncRoot)
         {
@@ -359,6 +360,59 @@ public sealed class BridgeService : IAsyncDisposable
         if (value) EvaluateScan();
     }
 
+    private static bool IsLeftClickV2(DiscoveredController device) =>
+        device is DiscoveredZwiftDevice { Type: { Model: ZwiftModel.ClickV2, Side: ZwiftSide.Left } };
+
+    /// <summary>Appareil que le mode Click v2 choisi écarte (la gauche en « droite seule »).</summary>
+    private bool IsExcludedByMode(DiscoveredController device) =>
+        Config.ClickV2Mode == ClickV2Mode.RightOnly && IsLeftClickV2(device);
+
+    /// <summary>
+    /// Change le contournement du verrou de la Click v2, manettes déjà connectées incluses. En « droite seule », B de la droite
+    /// passe la vitesse inférieure (profil par défaut, seulement si B avait son action d'origine), et inversement au retour.
+    /// </summary>
+    public async Task SetClickV2ModeAsync(ClickV2Mode mode)
+    {
+        var previous = Config.ClickV2Mode;
+        if (previous == mode) return;
+        Config.ClickV2Mode = mode;
+
+        lock (_dispatchLock)
+        {
+            if (mode == ClickV2Mode.RightOnly) SwapRightB(_defaultProfile, ObcButtonId.Back, ObcButtonId.ShiftDown);
+            else if (previous == ClickV2Mode.RightOnly) SwapRightB(_defaultProfile, ObcButtonId.ShiftDown, ObcButtonId.Back);
+        }
+
+        foreach (var c in _controllers.Values.OfType<ZwiftController>())
+            c.RestartBeforeLock = mode == ClickV2Mode.RestartLeft && IsLeftClickV2(c.Info);
+
+        // Arrêtée sans être oubliée : un autre mode la reconnecte à sa prochaine annonce.
+        foreach (var c in _controllers.Values.OfType<ZwiftController>().Where(c => IsExcludedByMode(c.Info)).ToList())
+        {
+            RememberClickV2Left(c.Info.AddressText);
+            if (_controllers.TryRemove(c.Info.Address, out var removed)) await removed.DisposeAsync();
+        }
+        DevicesChanged?.Invoke();
+        EvaluateScan();
+    }
+
+    private static void SwapRightB(Profile profile, ObcButtonId from, ObcButtonId to)
+    {
+        if (profile.Bindings.TryGetValue(PhysicalButton.RightB, out var binding) && binding.Actions is [var only] && only == from)
+            profile.SetBinding(PhysicalButton.RightB, new ButtonBinding { Actions = [to] });
+    }
+
+    /// <summary>Vrai si l'adresse n'était pas encore connue comme Click v2 gauche.</summary>
+    private bool RememberClickV2Left(string addressText)
+    {
+        lock (Config.SyncRoot)
+        {
+            if (Config.ClickV2LeftDevices.Contains(addressText)) return false;
+            Config.ClickV2LeftDevices.Add(addressText);
+            return true;
+        }
+    }
+
     /// <summary>Délai pendant lequel le scan reste actif une fois toutes les manettes connectées (laisse le temps d'en ajouter une, p. ex. la seconde Play).</summary>
     public TimeSpan ScanSettleDelay { get; set; } = TimeSpan.FromSeconds(60);
 
@@ -371,9 +425,12 @@ public sealed class BridgeService : IAsyncDisposable
     private bool IsScanSettled()
     {
         string[] known;
-        lock (Config.SyncRoot) known = [.. Config.KnownDevices];
+        lock (Config.SyncRoot)
+            known = [.. Config.ClickV2Mode == ClickV2Mode.RightOnly ? Config.KnownDevices.Except(Config.ClickV2LeftDevices) : Config.KnownDevices];
         if (known.Length == 0) return false; // première utilisation : on cherche jusqu'à la première connexion
-        var connected = _controllers.Values.Where(c => c.State == ControllerState.Connected).Select(c => c.Info.AddressText).ToHashSet();
+        // Une manette en redémarrage préventif revient seule : inutile de relancer la recherche toutes les minutes.
+        var connected = _controllers.Values.Where(c => c.State == ControllerState.Connected || c is ZwiftController { IsRestarting: true })
+            .Select(c => c.Info.AddressText).ToHashSet();
         return known.All(k => connected.Contains(k) || _manuallyDisconnected.ContainsKey(k));
     }
 
@@ -403,6 +460,12 @@ public sealed class BridgeService : IAsyncDisposable
 
     public void Connect(DiscoveredController device)
     {
+        if (IsExcludedByMode(device))
+        {
+            RememberClickV2Left(device.AddressText);
+            Log?.Invoke($"{device.Name} : manette gauche ignorée (mode Click v2 « droite seule »)");
+            return;
+        }
         if (_controllers.TryGetValue(device.Address, out var existing))
         {
             // Manette encore listée mais dont la boucle s'est arrêtée (coupure sans reconnexion automatique) : on la relance.
@@ -424,7 +487,8 @@ public sealed class BridgeService : IAsyncDisposable
         c.ButtonEvents += ev => InjectEvents(ev, c); // la source sert à ne faire vibrer que la manette appuyée
         c.StateChanged += st =>
         {
-            if (st != ControllerState.Connected) _lowBatteryAlerted.TryRemove(device.Address, out _); // une alerte par connexion
+            if (st != ControllerState.Connected && c is not ZwiftController { IsRestarting: true })
+                _lowBatteryAlerted.TryRemove(device.Address, out _); // une alerte par connexion
             DevicesChanged?.Invoke();
             EvaluateScan();
         };
@@ -453,6 +517,7 @@ public sealed class BridgeService : IAsyncDisposable
             _manuallyDisconnected.TryRemove(key, out _); // l'utilisateur la veut à nouveau
             lock (Config.SyncRoot) { if (!Config.KnownDevices.Contains(key)) Config.KnownDevices.Add(key); }
             PushKnownDevicesToScanner();
+            if (IsLeftClickV2(device)) RememberClickV2Left(key);
             if (device.Kind != ControllerKind.Zwift) RegisterControllerKind(key, device.Kind);
             else if (device is DiscoveredZwiftDevice { Type.Model: not ZwiftModel.Unknown and var model })
                 lock (Config.SyncRoot) { if (!Config.KnownZwiftModels.Contains(model)) Config.KnownZwiftModels.Add(model); }
@@ -496,7 +561,11 @@ public sealed class BridgeService : IAsyncDisposable
     private IController? CreateController(DiscoveredController device)
     {
         if (device is DiscoveredZwiftDevice zwift)
-            return new ZwiftController(_platform.Central, zwift, Config.AutoReconnect) { VerboseFrames = _verboseFrames };
+            return new ZwiftController(_platform.Central, zwift, Config.AutoReconnect)
+            {
+                VerboseFrames = _verboseFrames,
+                RestartBeforeLock = Config.ClickV2Mode == ClickV2Mode.RestartLeft && IsLeftClickV2(zwift),
+            };
         if (device.Kind == ControllerKind.SramAxs && Config.SramAxsAdvanced)
         {
             SeedAxsAdvancedDefaults();
@@ -617,6 +686,7 @@ public sealed class BridgeService : IAsyncDisposable
             Config.KnownDevices.Remove(addressText);
             Config.KnownControllerKinds.Remove(addressText);
             Config.DeviceNames.Remove(addressText);
+            Config.ClickV2LeftDevices.Remove(addressText);
         }
         PushKnownDevicesToScanner();
     }
@@ -630,7 +700,9 @@ public sealed class BridgeService : IAsyncDisposable
         if (Interlocked.Exchange(ref _autoConnectInstalled, 1) != 0) return;
         _scanner.DeviceSeen += d =>
         {
-            if (Config.AutoReconnect && IsKnown(d.AddressText) && !_manuallyDisconnected.ContainsKey(d.AddressText)) Connect(d);
+            if (!Config.AutoReconnect || !IsKnown(d.AddressText) || _manuallyDisconnected.ContainsKey(d.AddressText)) return;
+            if (!IsExcludedByMode(d)) Connect(d); // sinon Connect écrirait une ligne de journal par annonce
+            else if (RememberClickV2Left(d.AddressText)) EvaluateScan(); // elle ne compte plus parmi les manettes attendues
         };
     }
 
