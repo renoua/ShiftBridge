@@ -199,8 +199,9 @@
   <data name="Btn_PowerUp" xml:space="preserve"><value>Power-up</value></data>
   <data name="Btn_OnOff" xml:space="preserve"><value>On/Off</value></data>
   <data name="Tip_RightShiftUp" xml:space="preserve"><value>Zwift Play: side button. Zwift Ride and Click v2: shift +.</value></data>
-  <data name="Tip_LeftShiftDown" xml:space="preserve"><value>Zwift Play: side button. Zwift Ride and Click v2: shift −.</value></data>
-  <data name="Tip_ClickV2" xml:space="preserve"><value>Zwift Ride and Click v2.</value></data>
+  <data name="Tip_LeftShiftDown" xml:space="preserve"><value>Zwift Play: side button. Zwift Ride: shift −.</value></data>
+  <data name="Tip_LeftShiftUp" xml:space="preserve"><value>Zwift Ride: left shift +. Click v2: shift − (left button).</value></data>
+  <data name="Tip_RideOnly" xml:space="preserve"><value>Zwift Ride.</value></data>
   <data name="Input_KindKeyboard" xml:space="preserve"><value>Keyboard and HID remotes</value></data>
   <data name="Input_KindGamepad" xml:space="preserve"><value>Xbox controller</value></data>
   <data name="Input_KindJoystick" xml:space="preserve"><value>Joystick / HID controller</value></data>

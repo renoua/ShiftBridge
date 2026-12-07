@@ -9,11 +9,11 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ShiftBridge</AssemblyName>
     <RootNamespace>ShiftBridge.MacOS</RootNamespace>
-    <Version>0.29.0</Version>
+    <Version>0.29.2</Version>
     <ApplicationId>com.antoinerenou.shiftbridge</ApplicationId>
     <ApplicationTitle>ShiftBridge</ApplicationTitle>
     <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
-    <ApplicationVersion>2900</ApplicationVersion>
+    <ApplicationVersion>2902</ApplicationVersion>
     <CreatePackage>false</CreatePackage>
     <TrimMode>copy</TrimMode>
     <SatelliteResourceLanguages>en;fr</SatelliteResourceLanguages>

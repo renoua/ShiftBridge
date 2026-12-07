@@ -27,18 +27,39 @@ public sealed class MdnsAdvertiser : IMdnsAdvertiser
     /// </summary>
     internal static NetworkInterface? PrimaryNic()
     {
-        var candidates = NetworkInterface.GetAllNetworkInterfaces()
-            .Where(n => n.OperationalStatus == OperationalStatus.Up
-                        && (n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
-                            || n.Name.StartsWith("wlan", StringComparison.OrdinalIgnoreCase)))
-            .ToList();
-        static bool HasIpv4(NetworkInterface n) =>
-            n.GetIPProperties().UnicastAddresses.Any(u => u.Address.AddressFamily == AddressFamily.InterNetwork);
-        return candidates.FirstOrDefault(n => HasIpv4(n) && n.GetIPProperties().GatewayAddresses
-                   .Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
-               ?? candidates.FirstOrDefault(HasIpv4)
-               ?? candidates.FirstOrDefault();
+        try
+        {
+            var candidates = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up
+                            && (n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211
+                                || n.Name.StartsWith("wlan", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            return candidates.FirstOrDefault(n => HasIpv4(n) && HasIpv4Gateway(n))
+                   ?? candidates.FirstOrDefault(HasIpv4)
+                   ?? candidates.FirstOrDefault();
+        }
+        catch (Exception ex) when (IsUnavailable(ex)) { return null; }
     }
+
+    private static bool HasIpv4(NetworkInterface n)
+    {
+        try { return n.GetIPProperties().UnicastAddresses.Any(u => u.Address.AddressFamily == AddressFamily.InterNetwork); }
+        catch (Exception ex) when (IsUnavailable(ex)) { return false; }
+    }
+
+    // Android refuse la lecture des passerelles (PlatformNotSupportedException) : sans ce filet, le proxy trainer ne démarrait pas.
+    private static bool HasIpv4Gateway(NetworkInterface n)
+    {
+        try
+        {
+            return n.GetIPProperties().GatewayAddresses
+                .Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+        }
+        catch (Exception ex) when (IsUnavailable(ex)) { return false; }
+    }
+
+    private static bool IsUnavailable(Exception ex) =>
+        ex is PlatformNotSupportedException or NetworkInformationException or UnauthorizedAccessException;
 
     /// <param name="log">Diagnostic : sur quelle carte et quelles adresses le service est annoncé.</param>
     public void Advertise(string instanceName, string serviceType, ushort port, IDictionary<string, string> txt, Action<string>? log = null)

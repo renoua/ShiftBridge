@@ -240,8 +240,9 @@ public sealed class DirConServer : IObcTransport
     /// </summary>
     internal static (string Mac, string Serial) NicIdentity(int variant = 0)
     {
-        var nic = MdnsAdvertiser.PrimaryNic();
-        var mac = nic?.GetPhysicalAddress().GetAddressBytes();
+        byte[]? mac = null;
+        try { mac = MdnsAdvertiser.PrimaryNic()?.GetPhysicalAddress().GetAddressBytes(); }
+        catch (Exception) { /* information réseau indisponible : identifiant local, la connexion du trainer ne doit pas échouer */ }
         // Android 10+ masque l'adresse MAC (vide ou 02:00:00:00:00:00) : tous les téléphones annonçaient alors la même identité.
         // On utilise à la place un identifiant aléatoire, tiré une fois et mémorisé.
         var b = mac is { Length: 6 } && !IsPlaceholderMac(mac) ? mac.ToArray() : LocalIdentity.Bytes();

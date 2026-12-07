@@ -31,7 +31,7 @@ public sealed partial class MainViewModel
         (PhysicalButton.ClickPlus, "BtnGroup_Click", "Btn_Plus", null),
         (PhysicalButton.ClickMinus, "BtnGroup_Click", "Btn_Minus", null),
         (PhysicalButton.RightShiftUp, "BtnGroup_Right", "Btn_SideOrShiftUp", "Tip_RightShiftUp"),
-        (PhysicalButton.RightShiftDown, "BtnGroup_Right", "Btn_ShiftDown", "Tip_ClickV2"),
+        (PhysicalButton.RightShiftDown, "BtnGroup_Right", "Btn_ShiftDown", "Tip_RideOnly"),
         (PhysicalButton.RightPaddle, "BtnGroup_Right", "Btn_Paddle", null),
         (PhysicalButton.RightY, "BtnGroup_Right", "Btn_Y", null),
         (PhysicalButton.RightZ, "BtnGroup_Right", "Btn_Z", null),
@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
         (PhysicalButton.RightB, "BtnGroup_Right", "Btn_B", null),
         (PhysicalButton.RightPowerUp, "BtnGroup_Right", "Btn_PowerUp", null),
         (PhysicalButton.RightOnOff, "BtnGroup_Right", "Btn_OnOff", null),
-        (PhysicalButton.LeftShiftUp, "BtnGroup_Left", "Btn_ShiftUp", "Tip_ClickV2"),
+        (PhysicalButton.LeftShiftUp, "BtnGroup_Left", "Btn_ShiftUp", "Tip_LeftShiftUp"),
         (PhysicalButton.LeftShiftDown, "BtnGroup_Left", "Btn_SideOrShiftDown", "Tip_LeftShiftDown"),
         (PhysicalButton.LeftPaddle, "BtnGroup_Left", "Btn_Paddle", null),
         (PhysicalButton.LeftUp, "BtnGroup_Left", "Pad_DPadUp", null),
@@ -70,16 +70,21 @@ public sealed partial class MainViewModel
     private readonly HashSet<PhysicalButton> _shownZwift = [];
 
     /// <summary>La touche existe sur au moins un des modèles Zwift déjà connectés (tous, si aucun ne l'a encore été).</summary>
-    private static bool ZwiftButtonApplies(PhysicalButton b, IReadOnlyCollection<ZwiftModel> seen)
+    public static bool ZwiftButtonApplies(PhysicalButton b, IReadOnlyCollection<ZwiftModel> seen)
     {
         if (seen.Count == 0) return true;
         bool play = seen.Contains(ZwiftModel.Play), ride = seen.Contains(ZwiftModel.Ride), clickV2 = seen.Contains(ZwiftModel.ClickV2);
         return b switch
         {
             PhysicalButton.ClickPlus or PhysicalButton.ClickMinus => seen.Contains(ZwiftModel.Click),
-            // Bouton latéral du Play, vitesse + / − du Ride et du Click v2.
-            PhysicalButton.RightShiftUp or PhysicalButton.LeftShiftDown => play || ride || clickV2,
-            PhysicalButton.RightShiftDown or PhysicalButton.LeftShiftUp => ride || clickV2,
+            // La Click v2 a la croix à gauche, A / B / Y / Z à droite et une gâchette de chaque côté.
+            PhysicalButton.RightShiftUp
+                or PhysicalButton.RightA or PhysicalButton.RightB or PhysicalButton.RightY or PhysicalButton.RightZ
+                or PhysicalButton.LeftUp or PhysicalButton.LeftDown or PhysicalButton.LeftLeft or PhysicalButton.LeftRight
+                => play || ride || clickV2,
+            PhysicalButton.LeftShiftUp => ride || clickV2,
+            PhysicalButton.RightShiftDown => ride,
+            // Bouton latéral du Play gauche, palettes, power-up et marche / arrêt.
             _ => play || ride,
         };
     }
