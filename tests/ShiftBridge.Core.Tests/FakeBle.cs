@@ -42,6 +42,15 @@ internal sealed class FakeBleConnection : IBleConnection
     /// <summary>Appelé à chaque écriture : permet à un appareil simulé de réagir (p. ex. répondre à un appairage).</summary>
     public Action<Guid, Guid, byte[]>? OnWrite { get; set; }
     public bool? FirstDiscoverStrict { get; private set; }
+    public int BondCalls { get; private set; }
+    /// <summary>Résultat de l'appairage : vrai = un appairage vient d'être créé.</summary>
+    public bool BondSucceeds { get; set; }
+
+    public Task<bool> EnsureBondedAsync(CancellationToken ct = default)
+    {
+        BondCalls++;
+        return Task.FromResult(BondSucceeds);
+    }
 
     public event Action? Disconnected;
     public event Action<Guid, Guid, byte[]>? ValueChanged;

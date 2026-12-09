@@ -40,6 +40,8 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private const int PreferredMtu = 247;
+    /// <summary>Le système peut demander une confirmation à l'utilisateur pendant l'appairage.</summary>
+    private static readonly TimeSpan BondTimeout = TimeSpan.FromSeconds(30);
 
     private readonly Context _context;
     private readonly BluetoothDevice _device;
@@ -57,6 +59,7 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     private volatile bool _disposed;
     private bool _discovered;
     private int _disconnectRaised;
+    private volatile int _mtu = 23; // valeur BLE par défaut, tant qu'aucune négociation n'a abouti
 
     public AndroidBleConnection(Context context, BluetoothDevice device, TimeSpan timeout)
     {
@@ -66,6 +69,48 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     }
 
     public bool IsConnected => !_disposed && _connected;
+
+    public string? Details
+    {
+        get
+        {
+            string bond;
+            try { bond = _device.BondState switch { Bond.Bonded => "oui", Bond.Bonding => "en cours", _ => "non" }; }
+            catch (Java.Lang.SecurityException) { bond = "inconnu"; }
+            return $"MTU {_mtu}, appairage Android : {bond}";
+        }
+    }
+
+    public async Task<bool> EnsureBondedAsync(CancellationToken ct = default)
+    {
+        ThrowIfClosed();
+        try
+        {
+            if (_device.BondState == Bond.Bonded) return false;
+            if (_device.BondState == Bond.None && !_device.CreateBond())
+            {
+                Log?.Invoke($"{_device.Address} : Android a refusé de lancer l'appairage");
+                return false;
+            }
+            // L'état est relu périodiquement : plus simple qu'un BroadcastReceiver, et rien à désinscrire.
+            long start = System.Environment.TickCount64;
+            bool bonding = false;
+            while (System.Environment.TickCount64 - start < BondTimeout.TotalMilliseconds)
+            {
+                await Task.Delay(250, ct);
+                var state = _device.BondState;
+                if (state == Bond.Bonded) return true;
+                if (state == Bond.Bonding) bonding = true;
+                else if (bonding) break; // retour à « non appairé » : échec ou refus de l'utilisateur
+            }
+            Log?.Invoke($"{_device.Address} : appairage non abouti");
+            return false;
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            throw new IOException(Strings.Err_PermConnect);
+        }
+    }
 
     public event Action? Disconnected;
     public event Action<Guid, Guid, byte[]>? ValueChanged;
@@ -295,7 +340,11 @@ internal sealed class AndroidBleConnection : BluetoothGattCallback, IBleConnecti
     }
 
     public override void OnServicesDiscovered(BluetoothGatt? gatt, GattStatus status) => Complete(OpKind.Discover, null, status);
-    public override void OnMtuChanged(BluetoothGatt? gatt, int mtu, GattStatus status) => Complete(OpKind.Mtu, null, status);
+    public override void OnMtuChanged(BluetoothGatt? gatt, int mtu, GattStatus status)
+    {
+        if (status == GattStatus.Success) _mtu = mtu;
+        Complete(OpKind.Mtu, null, status);
+    }
     public override void OnCharacteristicWrite(BluetoothGatt? gatt, BluetoothGattCharacteristic? characteristic, GattStatus status) =>
         Complete(OpKind.Write, CharUuid(characteristic), status);
     public override void OnDescriptorWrite(BluetoothGatt? gatt, BluetoothGattDescriptor? descriptor, GattStatus status) =>

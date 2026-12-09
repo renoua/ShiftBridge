@@ -62,6 +62,20 @@ public sealed class ZwiftController : IController
     private const int MaxEarlyLocks = 3;
     private static readonly TimeSpan RestartTimeout = TimeSpan.FromSeconds(10);
 
+    // Chien de garde du Play (raccourci par les tests).
+    internal TimeSpan SilenceTimeout { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>Connexions muettes d'affilée avant d'expliquer le problème dans le journal.</summary>
+    private const int SilentConnectionsBeforeHint = 2;
+
+    /// <summary>La connexion en cours a reçu au moins une notification.</summary>
+    private volatile bool _frameReceived;
+    /// <summary>Connexions d'affilée coupées sans avoir reçu une seule notification.</summary>
+    private int _silentConnections;
+    private bool _bondAttempted;
+    private string? _loggedDetails;
+    private string? _loggedFirmware;
+
     private long _rideOnTick;
     private long _restartTick;
     private int _restartCount;
@@ -129,22 +143,27 @@ public sealed class ZwiftController : IController
                 {
                     // Manette verrouillée (Click v2) : on ne rejoue pas la connexion toutes les 3 s indéfiniment, l'attente
                     // continue de croître (jusqu'à 15 s). Une vraie connexion remet l'attente à 1 s.
-                    delayMs = State == ControllerState.Locked ? Math.Min(delayMs, 15000) : 1000;
+                    // Même chose pour un Play qui n'a rien envoyé : reconnecter en boucle sature la pile Bluetooth du téléphone.
+                    delayMs = State == ControllerState.Locked || _silentConnections > 0 ? Math.Min(delayMs, 15000) : 1000;
                     // Attend la perte de connexion ou le verrouillage. Chien de garde réservé au Play, qui émet des trames en
                     // continu : six secondes de silence = notifications mortes => on se reconnecte. Click / Click v2 / Ride
                     // n'émettent rien au repos : ils s'appuient sur l'événement BLE de déconnexion.
                     bool watchdog = Info.Type.Model == ZwiftModel.Play;
+                    int poll = IsLeftClickV2 ? 250 : (int)Math.Min(2000, SilenceTimeout.TotalMilliseconds / 3);
                     while (!_disconnected!.Task.IsCompleted)
                     {
-                        await Task.WhenAny(_disconnected.Task, Task.Delay(IsLeftClickV2 ? 250 : 2000, ct));
+                        await Task.WhenAny(_disconnected.Task, Task.Delay(poll, ct));
                         ct.ThrowIfCancellationRequested();
                         if (IsLeftClickV2 && State == ControllerState.Connected && await HandleLockAsync(ct)) break;
-                        if (watchdog && State == ControllerState.Connected && Environment.TickCount64 - _lastFrameTick > 6000)
+                        if (watchdog && State == ControllerState.Connected && Environment.TickCount64 - _lastFrameTick > SilenceTimeout.TotalMilliseconds)
                         {
-                            Log?.Invoke($"{Info.Name} : aucune notification depuis 6 s, reconnexion");
+                            Log?.Invoke($"{Info.Name} : aucune notification depuis {SilenceTimeout.TotalSeconds:0} s, reconnexion");
+                            if (!_frameReceived && await HandleSilenceAsync(ct)) delayMs = 1000;
                             break;
                         }
                     }
+                    // La manette a parlé : une coupure ultérieure se rattrape vite.
+                    if (_frameReceived) delayMs = 1000;
                 }
             }
             catch (OperationCanceledException) { break; }
@@ -170,11 +189,40 @@ public sealed class ZwiftController : IController
             if (State != ControllerState.Locked && !IsRestarting) SetState(ControllerState.Disconnected);
 
             if (IsRestarting) delayMs = 500;
-            try { await Task.Delay(delayMs, ct); } catch (OperationCanceledException) { break; }
+            // Décalage aléatoire : deux manettes muettes ne se reconnectent pas au même instant.
+            int jitter = _silentConnections > 0 ? Random.Shared.Next(1000) : 0;
+            try { await Task.Delay(delayMs + jitter, ct); } catch (OperationCanceledException) { break; }
             delayMs = Math.Min(delayMs * 2, 15000); // 1 s, 2 s, 4 s … 15 s
         }
         IsRestarting = false;
         SetState(ControllerState.Disconnected);
+    }
+
+    /// <summary>
+    /// Play connecté et abonné, mais qui n'a rien envoyé du tout. Le firmware 2.0.1 annonce un Bluetooth appairé : on tente
+    /// l'appairage une fois. Vrai s'il vient d'aboutir (reconnecter sans attendre).
+    /// </summary>
+    private async Task<bool> HandleSilenceAsync(CancellationToken ct)
+    {
+        _silentConnections++;
+        if (!_bondAttempted && _connection is { } connection)
+        {
+            _bondAttempted = true;
+            try
+            {
+                if (await connection.EnsureBondedAsync(ct))
+                {
+                    Log?.Invoke($"{Info.Name} : appairée avec le téléphone, reconnexion");
+                    _silentConnections = 0;
+                    return true;
+                }
+            }
+            catch (IOException ex) { Log?.Invoke($"{Info.Name} : appairage impossible ({ex.Message})"); }
+        }
+        if (_silentConnections == SilentConnectionsBeforeHint)
+            Log?.Invoke($"{Info.Name} : la manette accepte la connexion mais n'envoie rien. Fermez Zwift et Zwift Companion, "
+                        + "vérifiez son micrologiciel dans Companion, appairez-la (ou oubliez-la) dans les réglages Bluetooth, puis rallumez-la.");
+        return false;
     }
 
     /// <summary>
@@ -229,12 +277,17 @@ public sealed class ZwiftController : IController
     {
         _disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _lockSeen = false;
+        _frameReceived = false;
 
         try { _connection = await _central.ConnectAsync(Info.Address, new BleConnectOptions(), ct); }
         catch (BleDeviceNotFoundException) { throw new IOException(Strings.Err_ControllerNotFound); }
         _connection.Disconnected += OnDisconnected;
         _connection.ValueChanged += OnValueChanged;
         _connection.Log += m => Log?.Invoke(m);
+        // Journalisé seulement quand cela change : la boucle de reconnexion le répéterait sans fin.
+        string details = $"{Info.Type.Model} (code 0x{Info.ManufacturerData.FirstOrDefault():X2})"
+                         + (_connection.Details is { } d ? $", {d}" : "");
+        if (details != _loggedDetails) Log?.Invoke($"{Info.Name} : {_loggedDetails = details}");
 
         var services = await _connection.DiscoverAsync(
             uuid => uuid == ZwiftConstants.RideCustomService || uuid == ZwiftConstants.CustomService, strict: true, ct: ct);
@@ -322,7 +375,12 @@ public sealed class ZwiftController : IController
                 {
                     byte[] v = await connection.ReadAsync(DeviceInfoService, FirmwareRevision);
                     string text = System.Text.Encoding.UTF8.GetString(v).Trim('\0', ' ');
-                    if (text.Length > 0 && text.All(ch => !char.IsControl(ch))) { FirmwareVersion = text; InfoChanged?.Invoke(); }
+                    if (text.Length > 0 && text.All(ch => !char.IsControl(ch)))
+                    {
+                        FirmwareVersion = text;
+                        if (text != _loggedFirmware) Log?.Invoke($"{Info.Name} : micrologiciel {_loggedFirmware = text}");
+                        InfoChanged?.Invoke();
+                    }
                 }
                 catch { /* la version n'est pas critique */ }
             }
@@ -333,6 +391,8 @@ public sealed class ZwiftController : IController
     private void OnValueChanged(Guid service, Guid characteristic, byte[] data)
     {
         _lastFrameTick = Environment.TickCount64;
+        _frameReceived = true;
+        _silentConnections = 0;
         // Chaîne hexadécimale construite seulement quand elle est journalisée (les trames arrivent à ~30 Hz même au repos).
         string Hex() => Convert.ToHexString(data);
 

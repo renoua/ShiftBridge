@@ -13,6 +13,14 @@ Start with the **To check** list on Home: it reports known problems (locked cont
 - Check that the computer's Bluetooth is on (a banner on Home says so otherwise).
 - A **media or presentation remote** never shows up in the scan: see [Devices](devices.md#my-bluetooth-remote-doesnt-show-up-in-the-scan).
 
+### The Zwift Play connects but no button responds
+
+The log keeps repeating a reconnection after 6 s without any notification.
+
+- Close Zwift and Zwift Companion.
+- Check the controller firmware in Zwift Companion.
+- Android: ShiftBridge tries to pair the controller; accept the request if the phone shows one. Otherwise pair it (or "forget" it if it is already listed) in the Bluetooth settings, then turn it off and on.
+
 ### The Click v2 / Ride v2 disconnects after a minute
 
 It is **locked**. Click v2: choose a mode in **Devices → Advanced** (restart the left one, or right one only). Otherwise open Zwift, connect the controller to it for 10 to 30 s, close Zwift completely, then come back to ShiftBridge. See [Devices](devices.md#locked-click-v2-and-ride-v2).

@@ -373,6 +373,56 @@ public class ZwiftControllerTests
     }
 
     [Fact]
+    public async Task Silent_play_tries_bonding_once_backs_off_and_explains_once()
+    {
+        var conn = new FakeBleConnection(ZwiftService());
+        var central = new FakeBleCentral { Connection = conn };
+        await using var c = new ZwiftController(central, Play(), autoReconnect: true) { SilenceTimeout = TimeSpan.FromMilliseconds(150) };
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        c.Log += logs.Enqueue;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        c.Start();
+
+        await WaitFor(() => central.Requests.Count >= 3, timeoutMs: 10000);
+        // Attentes croissantes (1 s puis 2 s), et non 1 s à chaque fois.
+        Assert.True(watch.ElapsedMilliseconds >= 3000, $"{watch.ElapsedMilliseconds} ms");
+        await WaitFor(() => logs.Any(l => l.Contains("n'envoie rien")), timeoutMs: 10000);
+
+        Assert.Equal(1, conn.BondCalls);
+        Assert.Single(logs, l => l.Contains("n'envoie rien"));
+    }
+
+    [Fact]
+    public async Task Silent_play_reconnects_quickly_once_bonded()
+    {
+        var conn = new FakeBleConnection(ZwiftService()) { BondSucceeds = true };
+        var central = new FakeBleCentral { Connection = conn };
+        await using var c = new ZwiftController(central, Play(), autoReconnect: true) { SilenceTimeout = TimeSpan.FromMilliseconds(150) };
+        var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        c.Log += logs.Enqueue;
+        c.Start();
+
+        await WaitFor(() => central.Requests.Count >= 2, timeoutMs: 4000);
+        Assert.Contains(logs, l => l.Contains("appairée avec le téléphone"));
+    }
+
+    [Fact]
+    public async Task Play_that_sent_frames_then_went_quiet_is_not_bonded()
+    {
+        var conn = new FakeBleConnection(ZwiftService());
+        conn.OnWrite = (_, _, value) =>
+        {
+            if (value.SequenceEqual(ZwiftConstants.RideOn)) conn.Emit(Svc, ZwiftConstants.SyncTxCharacteristic, ZwiftConstants.RideOn);
+        };
+        var central = new FakeBleCentral { Connection = conn };
+        await using var c = new ZwiftController(central, Play(), autoReconnect: true) { SilenceTimeout = TimeSpan.FromMilliseconds(150) };
+        c.Start();
+
+        await WaitFor(() => central.Requests.Count >= 3, timeoutMs: 6000);
+        Assert.Equal(0, conn.BondCalls);
+    }
+
+    [Fact]
     public async Task Disconnect_releases_held_buttons_and_closes_the_connection()
     {
         var conn = new FakeBleConnection(ZwiftService());

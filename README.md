@@ -35,7 +35,7 @@ Dernière version sur la page des [Releases](https://github.com/renoua/ShiftBrid
 
 Un assistant de démarrage fait tout cela au premier lancement. En cas de problème : [Dépannage](docs/guide/fr/depannage.md).
 
-## État du projet (v0.30.0)
+## État du projet (v0.30.1)
 
 > **Testé avec un matériel limité.** ShiftBridge a été essayé par son auteur sur un petit nombre de manettes, d'appareils et d'applications. D'autres modèles, trainers, firmwares ou applications peuvent se comporter différemment : considérez-le comme une **bêta**. Les retours sont bienvenus (page *Réglages* → journal de diagnostic, puis une [issue GitHub](https://github.com/renoua/ShiftBridge/issues)). Dans le tableau, « à valider sur matériel réel » signifie « pas encore confirmé sur un éventail large de matériel ».
 

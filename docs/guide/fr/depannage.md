@@ -13,6 +13,14 @@ Commencez par la liste **À vérifier** de l'Accueil : elle signale les problèm
 - Vérifiez que le Bluetooth de l'ordinateur est allumé (un bandeau de l'Accueil le signale sinon).
 - Une **télécommande multimédia ou de présentation** n'apparaît jamais dans la recherche : voir [Appareils](appareils.md#ma-télécommande-bluetooth-napparaît-pas-dans-la-recherche).
 
+### La Zwift Play se connecte mais aucun bouton ne répond
+
+Le journal répète « aucune notification depuis 6 s, reconnexion ».
+
+- Fermez Zwift et Zwift Companion.
+- Vérifiez le micrologiciel de la manette dans Zwift Companion.
+- Android : ShiftBridge tente d'appairer la manette ; acceptez la demande si le téléphone en affiche une. Sinon, appairez-la (ou « oubliez-la » si elle y est déjà) dans les réglages Bluetooth, puis rallumez-la.
+
 ### La Click v2 / Ride v2 se déconnecte au bout d'une minute
 
 Elle est **verrouillée**. Click v2 : choisissez un mode dans **Appareils → Avancé** (redémarrage de la gauche ou droite seule). Sinon, ouvrez Zwift, connectez-y la manette 10 à 30 s, fermez complètement Zwift, puis revenez dans ShiftBridge. Voir [Appareils](appareils.md#click-v2-et-ride-v2-verrouillées).

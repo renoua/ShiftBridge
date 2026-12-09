@@ -86,6 +86,15 @@ public interface IBleConnection : IAsyncDisposable
 
     /// <summary>Le gestionnaire <see cref="ValueChanged"/> peut être abonné avant l'appel : aucune trame n'est perdue.</summary>
     Task SetNotifyAsync(Guid service, Guid characteristic, BleNotifyMode mode);
+
+    /// <summary>État de la liaison utile au diagnostic (MTU, appairage) ; null si la plateforme n'a rien à en dire.</summary>
+    string? Details => null;
+
+    /// <summary>
+    /// Appaire l'appareil s'il ne l'est pas. Vrai seulement si un appairage vient d'être créé (il faut alors reconnecter).
+    /// Sans effet sur les plateformes qui n'en ont pas besoin.
+    /// </summary>
+    Task<bool> EnsureBondedAsync(CancellationToken ct = default) => Task.FromResult(false);
 }
 
 public interface IBleCentral
