@@ -31,6 +31,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Sans global.json, le SDK le plus récent du runner (.NET 11) l'emporte et son workload macOS réclame un Xcode absent
+      # (erreur MT0179). On reste sur le SDK 10, celui du projet.
+      - name: SDK .NET 10
+        run: |
+          printf '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }\n' > global.json
+          dotnet --version
+
       - name: Workload macOS
         run: dotnet workload install macos
 
