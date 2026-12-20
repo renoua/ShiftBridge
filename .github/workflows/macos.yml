@@ -68,12 +68,20 @@ jobs:
           xcrun --sdk macosx --show-sdk-path
           xcrun -f install_name_tool
 
+      # Écrit dans les seuls projets macOS : en -p: global, la propriété casserait les projets net10.0 référencés (MSB4184).
+      - name: Cible macOS figée
+        run: |
+          for p in src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj src/ShiftBridge.Platform.MacOS/ShiftBridge.Platform.MacOS.csproj; do
+            sed -i '' "s|</TargetFramework>|</TargetFramework><TargetPlatformVersion>$MACOS_SDK</TargetPlatformVersion>|" "$p"
+            grep -q "<TargetPlatformVersion>$MACOS_SDK<" "$p" || { echo "::error::Cible non figée dans $p"; exit 1; }
+          done
+
       - name: Tests
         run: dotnet test tests/ShiftBridge.Core.Tests -c Release
 
       # ValidateXcodeVersion=false : l'Xcode choisi ci-dessus peut différer du workload d'un correctif (ex. 26.0.1 au lieu de 26.0).
       - name: Compilation
-        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false -p:TargetPlatformVersion="$MACOS_SDK"
+        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false
 
       - name: DMG
         run: |
