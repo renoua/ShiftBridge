@@ -80,8 +80,10 @@ jobs:
         run: dotnet test tests/ShiftBridge.Core.Tests -c Release
 
       # ValidateXcodeVersion=false : l'Xcode choisi ci-dessus peut différer du workload d'un correctif (ex. 26.0.1 au lieu de 26.0).
+      # EnableCodeSigning=false : la signature pendant la compilation échoue (libclrgc.dylib, « timestamps differ ») ;
+      # l'étape DMG signe de toute façon l'application entière (ad hoc) puis la vérifie.
       - name: Compilation
-        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false
+        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false -p:EnableCodeSigning=false
 
       - name: DMG
         run: |
