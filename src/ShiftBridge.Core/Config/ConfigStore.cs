@@ -149,6 +149,11 @@ public sealed class AppConfig
     /// <summary>Contournement du verrou Zwift de la Click v2 gauche.</summary>
     public Zwift.ClickV2Mode ClickV2Mode { get; set; } = Zwift.ClickV2Mode.RestartLeft;
 
+    /// <summary>Seuil d'appui (en %) des palettes analogiques du Play.</summary>
+    public int PlayPaddleThreshold { get; set; } = Zwift.ZwiftConstants.PlayAnalogThreshold;
+    /// <summary>Seuil d'appui (en %) des palettes analogiques du Ride.</summary>
+    public int RidePaddleThreshold { get; set; } = Zwift.ZwiftConstants.AnalogPaddleThreshold;
+
     /// <summary>Adresses des Click v2 gauches déjà vues : ignorées par la recherche en mode « droite seule ».</summary>
     public List<string> ClickV2LeftDevices { get; set; } = [];
 
@@ -197,6 +202,8 @@ public sealed class AppConfig
         if (!Enum.IsDefined(RepeatSpeed)) RepeatSpeed = RepeatSpeeds.Default;
         if (!Enum.IsDefined(ClickV2Mode)) ClickV2Mode = Zwift.ClickV2Mode.RestartLeft;
         ClickV2LeftDevices ??= [];
+        PlayPaddleThreshold = Math.Clamp(PlayPaddleThreshold, Zwift.ZwiftConstants.MinPaddleThreshold, Zwift.ZwiftConstants.MaxPaddleThreshold);
+        RidePaddleThreshold = Math.Clamp(RidePaddleThreshold, Zwift.ZwiftConstants.MinPaddleThreshold, Zwift.ZwiftConstants.MaxPaddleThreshold);
         Units = Localization.UnitFormat.Normalize(Units);
     }
 

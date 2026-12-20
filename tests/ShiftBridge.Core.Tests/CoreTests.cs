@@ -16,7 +16,14 @@ public class ZwiftParserTests
     private static readonly ZwiftDeviceType Ride = new(ZwiftModel.Ride, ZwiftSide.Right, 0x07);
 
     private static HashSet<PhysicalButton> Pressed(ZwiftDeviceType d, params byte[] data) =>
-        ZwiftFrameParser.Parse(d, data)!.Pressed!;
+        Gated(d, data, d.Model == ZwiftModel.Play ? ZwiftConstants.PlayAnalogThreshold : ZwiftConstants.AnalogPaddleThreshold);
+
+    private static HashSet<PhysicalButton> Gated(ZwiftDeviceType d, byte[] data, int threshold)
+    {
+        var f = ZwiftFrameParser.Parse(d, data)!;
+        new AnalogPaddleGate(threshold).Apply(f.Pressed!, f.Analog);
+        return f.Pressed!;
+    }
 
     [Fact]
     public void Ride_buttonMap_is_active_low()
@@ -131,6 +138,54 @@ public class ZwiftParserTests
         // champ 8 = zigzag(100) = 200 => varint C8 01
         var full = Pressed(PlayLeft, 0x07, 0x08, 0x01, 0x40, 0xC8, 0x01);
         Assert.Equal([PhysicalButton.LeftPaddle], full);
+    }
+
+    [Fact]
+    public void Play_paddle_raw_value_is_reported_by_the_parser()
+    {
+        var f = ZwiftFrameParser.Parse(PlayLeft, Convert.FromHexString("07080110011801200128013001380140374800"))!;
+        Assert.Equal(-28, f.Analog![PhysicalButton.LeftPaddle]);
+        Assert.Empty(f.Pressed!);
+    }
+
+    [Theory]
+    [InlineData(51, false)] // zigzag(-26)
+    [InlineData(119, true)] // zigzag(-60)
+    public void Play_paddle_follows_the_chosen_threshold(byte zigzag, bool pressed)
+    {
+        var p = Gated(PlayLeft, [0x07, 0x08, 0x01, 0x40, zigzag], threshold: 50);
+        Assert.Equal(pressed, p.Contains(PhysicalButton.LeftPaddle));
+    }
+
+    [Theory]
+    [InlineData(90, 89, false)]
+    [InlineData(90, 90, true)]
+    public void Paddle_gate_presses_at_the_threshold(int threshold, int value, bool pressed)
+    {
+        var p = new HashSet<PhysicalButton>();
+        new AnalogPaddleGate(threshold).Apply(p, new Dictionary<PhysicalButton, int> { [PhysicalButton.RightPaddle] = value });
+        Assert.Equal(pressed, p.Contains(PhysicalButton.RightPaddle));
+    }
+
+    [Theory]
+    [InlineData(90, 90, 85, true)]
+    [InlineData(90, 90, 79, false)]
+    [InlineData(5, 5, 0, false)]   // seuil très bas : la palette doit quand même se relâcher
+    public void Paddle_gate_has_hysteresis(int threshold, int first, int second, bool stillHeld)
+    {
+        var gate = new AnalogPaddleGate(threshold);
+        gate.Apply([], new Dictionary<PhysicalButton, int> { [PhysicalButton.LeftPaddle] = -first });
+        var p = new HashSet<PhysicalButton>();
+        gate.Apply(p, new Dictionary<PhysicalButton, int> { [PhysicalButton.LeftPaddle] = -second });
+        Assert.Equal(stillHeld, p.Contains(PhysicalButton.LeftPaddle));
+    }
+
+    [Fact]
+    public void Paddle_thresholds_are_clamped()
+    {
+        var config = new AppConfig { PlayPaddleThreshold = 0, RidePaddleThreshold = 400 };
+        config.Normalize();
+        Assert.Equal((5, 100), (config.PlayPaddleThreshold, config.RidePaddleThreshold));
     }
 
     [Fact]

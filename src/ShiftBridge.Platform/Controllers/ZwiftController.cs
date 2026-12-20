@@ -22,6 +22,9 @@ public sealed class ZwiftController : IController
     private readonly IBleCentral _central;
     private readonly ButtonStateTracker _tracker = new();
     private readonly object _trackerLock = new();
+    private readonly AnalogPaddleGate _paddles;
+    /// <summary>Dernière valeur signalée par palette (gauche, droite), sous <see cref="_trackerLock"/>.</summary>
+    private readonly (int Value, bool Pressed)[] _paddleState = new (int, bool)[2];
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private CancellationTokenSource? _cts;
     private Task? _runTask;
@@ -36,7 +39,23 @@ public sealed class ZwiftController : IController
         _central = central;
         Info = info;
         AutoReconnect = autoReconnect;
+        _paddles = new AnalogPaddleGate(info.Type.Model == ZwiftModel.Play
+            ? ZwiftConstants.PlayAnalogThreshold : ZwiftConstants.AnalogPaddleThreshold);
     }
+
+    /// <summary>Seuil d'appui (en %) des palettes analogiques.</summary>
+    public int PaddleThreshold
+    {
+        get => _paddles.Threshold;
+        set
+        {
+            _paddles.Threshold = value;
+            _lastButtonFrame = null; // la même trame peut désormais donner un autre résultat
+        }
+    }
+
+    /// <summary>Palette analogique : position (0 à 100 %) et appui retenu, signalés à chaque changement.</summary>
+    public event Action<PhysicalButton, int, bool>? PaddleChanged;
 
     public DiscoveredZwiftDevice Info { get; }
     DiscoveredController IController.Info => Info;
@@ -430,7 +449,16 @@ public sealed class ZwiftController : IController
         if (Info.Type.Model == ZwiftModel.ClickV2 && frame?.Pressed is { } relayed)
             frame = frame with { Pressed = relayed.Where(b => b.IsOnSide(Info.Type.Side)).ToHashSet() };
         List<ButtonEvent>? events = null;
-        if (frame?.Pressed is not null) lock (_trackerLock) events = _tracker.Update(frame.Pressed);
+        List<(PhysicalButton, int, bool)>? paddles = null;
+        if (frame?.Pressed is not null)
+            lock (_trackerLock)
+            {
+                _paddles.Apply(frame.Pressed, frame.Analog);
+                events = _tracker.Update(frame.Pressed);
+                if (frame.Analog is { } analog)
+                    foreach (var (paddle, value) in analog)
+                        UpdatePaddle(ref paddles, paddle, Math.Min(Math.Abs(value), 100), frame.Pressed.Contains(paddle));
+            }
         // Seule une trame de boutons pure sert de référence (une trame batterie doit toujours être lue).
         if (frame?.Pressed is not null && frame.BatteryPercent is null)
         {
@@ -453,6 +481,7 @@ public sealed class ZwiftController : IController
 
         if (frame is null) return;
         if (frame.BatteryPercent is { } pct) SetBattery(pct);
+        RaisePaddles(paddles);
         if (events is { Count: > 0 }) ButtonEvents?.Invoke(events);
     }
 
@@ -506,11 +535,33 @@ public sealed class ZwiftController : IController
         finally { _writeLock.Release(); }
     }
 
+    private void UpdatePaddle(ref List<(PhysicalButton, int, bool)>? changes, PhysicalButton paddle, int value, bool pressed)
+    {
+        ref var state = ref _paddleState[paddle == PhysicalButton.LeftPaddle ? 0 : 1];
+        if (state == (value, pressed)) return;
+        state = (value, pressed);
+        (changes ??= []).Add((paddle, value, pressed));
+    }
+
+    private void RaisePaddles(List<(PhysicalButton, int, bool)>? changes)
+    {
+        if (changes is null) return;
+        foreach (var (paddle, value, pressed) in changes) PaddleChanged?.Invoke(paddle, value, pressed);
+    }
+
     private void ReleaseAllButtons()
     {
         _lastButtonFrame = null; // après une coupure, la première trame doit de nouveau être analysée (touche encore tenue)
         List<ButtonEvent> events;
-        lock (_trackerLock) events = _tracker.Reset(); // le thread BLE peut mettre à jour le suivi en même temps
+        List<(PhysicalButton, int, bool)>? paddles = null;
+        lock (_trackerLock)
+        {
+            events = _tracker.Reset(); // le thread BLE peut mettre à jour le suivi en même temps
+            _paddles.Reset();
+            UpdatePaddle(ref paddles, PhysicalButton.LeftPaddle, 0, false);
+            UpdatePaddle(ref paddles, PhysicalButton.RightPaddle, 0, false);
+        }
+        RaisePaddles(paddles);
         if (events.Count > 0) ButtonEvents?.Invoke(events); // évite une touche « bloquée » après une coupure
     }
 

@@ -99,6 +99,7 @@ public sealed partial class MainViewModel
         List<ZwiftModel> seen;
         lock (_config.SyncRoot) seen = [.. _config.KnownZwiftModels];
         ShowClickV2Mode = seen.Contains(ZwiftModel.ClickV2);
+        foreach (var p in PaddleSettings) p.IsVisible = seen.Contains(p.Model);
         bool added = false;
         foreach (var (b, _, _, _) in ButtonLayout)
         {
@@ -512,6 +513,44 @@ public sealed partial class MainViewModel
         RefreshSummaries();
         try { await applied; }
         catch (Exception) { /* la manette gauche était déjà coupée */ }
+    }
+
+    // ---------- Palettes analogiques (page Appareils) ----------
+
+    private IReadOnlyList<PaddleSettingViewModel>? _paddleSettings;
+
+    public IReadOnlyList<PaddleSettingViewModel> PaddleSettings => _paddleSettings ??=
+    [
+        new(ZwiftModel.Play, Strings.Paddle_Play, _config.PlayPaddleThreshold, OnPaddleThresholdChanged),
+        new(ZwiftModel.Ride, Strings.Paddle_Ride, _config.RidePaddleThreshold, OnPaddleThresholdChanged),
+    ];
+
+    private void OnPaddleThresholdChanged(PaddleSettingViewModel setting)
+    {
+        _bridge.SetPaddleThreshold(setting.Model, setting.ThresholdPercent);
+        SaveConfig();
+    }
+
+    /// <summary>Dernière position reçue, par modèle (Play, Ride) et côté (gauche, droite) : écrite par le thread Bluetooth.</summary>
+    private readonly int[] _paddlePositions = new int[4];
+
+    private void OnPaddleChanged(ZwiftModel model, PhysicalButton paddle, int value, bool pressed, Action refresh)
+    {
+        if (model is not (ZwiftModel.Play or ZwiftModel.Ride)) return;
+        int i = (model == ZwiftModel.Play ? 0 : 2) + (paddle == PhysicalButton.LeftPaddle ? 0 : 1);
+        Volatile.Write(ref _paddlePositions[i], pressed ? value | 0x100 : value);
+        refresh();
+    }
+
+    private void RefreshPaddles()
+    {
+        for (int m = 0; m < PaddleSettings.Count; m++)
+        {
+            var p = PaddleSettings[m];
+            int left = Volatile.Read(ref _paddlePositions[m * 2]), right = Volatile.Read(ref _paddlePositions[m * 2 + 1]);
+            p.LeftValue = left & 0xFF; p.LeftPressed = left > 0xFF;
+            p.RightValue = right & 0xFF; p.RightPressed = right > 0xFF;
+        }
     }
 
     // ---------- Vitesse de répétition (vitesse + / − tenue) ----------

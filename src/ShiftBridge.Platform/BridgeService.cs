@@ -485,6 +485,8 @@ public sealed class BridgeService : IAsyncDisposable
         var c = CreateController(device);
         if (c is null) { Log?.Invoke($"Modèle de manette non pris en charge : {device.Name}"); return; }
         c.ButtonEvents += ev => InjectEvents(ev, c); // la source sert à ne faire vibrer que la manette appuyée
+        if (c is ZwiftController z)
+            z.PaddleChanged += (paddle, value, pressed) => PaddleChanged?.Invoke(z.Info.Type.Model, paddle, value, pressed);
         c.StateChanged += st =>
         {
             if (st != ControllerState.Connected && c is not ZwiftController { IsRestarting: true })
@@ -558,6 +560,22 @@ public sealed class BridgeService : IAsyncDisposable
         catch (Exception ex) { Log?.Invoke($"{old.Info.Name} : passage en OpenBikeControl impossible ({ex.Message})"); }
     }
 
+    private int PaddleThresholdFor(ZwiftModel model) =>
+        model == ZwiftModel.Play ? Config.PlayPaddleThreshold : Config.RidePaddleThreshold;
+
+    /// <summary>Change le seuil des palettes analogiques d'un modèle (Play ou Ride), manettes déjà connectées incluses.</summary>
+    public void SetPaddleThreshold(ZwiftModel model, int percent)
+    {
+        percent = Math.Clamp(percent, ZwiftConstants.MinPaddleThreshold, ZwiftConstants.MaxPaddleThreshold);
+        if (model == ZwiftModel.Play) Config.PlayPaddleThreshold = percent;
+        else Config.RidePaddleThreshold = percent;
+        foreach (var c in _controllers.Values.OfType<ZwiftController>())
+            c.PaddleThreshold = PaddleThresholdFor(c.Info.Type.Model);
+    }
+
+    /// <summary>Position d'une palette analogique : modèle, côté, 0 à 100 %, appui retenu.</summary>
+    public event Action<ZwiftModel, PhysicalButton, int, bool>? PaddleChanged;
+
     private IController? CreateController(DiscoveredController device)
     {
         if (device is DiscoveredZwiftDevice zwift)
@@ -565,6 +583,7 @@ public sealed class BridgeService : IAsyncDisposable
             {
                 VerboseFrames = _verboseFrames,
                 RestartBeforeLock = Config.ClickV2Mode == ClickV2Mode.RestartLeft && IsLeftClickV2(zwift),
+                PaddleThreshold = PaddleThresholdFor(zwift.Type.Model),
             };
         if (device.Kind == ControllerKind.SramAxs && Config.SramAxsAdvanced)
         {

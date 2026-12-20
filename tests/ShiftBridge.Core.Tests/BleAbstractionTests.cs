@@ -291,6 +291,28 @@ public class ZwiftControllerTests
     }
 
     [Fact]
+    public async Task Changing_the_paddle_threshold_applies_to_an_unchanged_frame()
+    {
+        var conn = new FakeBleConnection(ZwiftService());
+        await using var c = new ZwiftController(new FakeBleCentral { Connection = conn }, Play(), autoReconnect: false);
+        var events = new List<ButtonEvent>();
+        var values = new List<int>();
+        c.ButtonEvents += events.AddRange;
+        c.PaddleChanged += (_, value, _) => values.Add(value);
+        c.Start();
+        await WaitFor(() => c.State == ControllerState.Connected);
+        byte[] half = [0x07, 0x08, 0x00, 0x40, 0x64]; // zigzag(50)
+
+        conn.Emit(Svc, ZwiftConstants.AsyncCharacteristic, half);
+        Assert.Empty(events);
+        c.PaddleThreshold = 40;
+        conn.Emit(Svc, ZwiftConstants.AsyncCharacteristic, half);
+
+        Assert.True(Assert.Single(events).Pressed);
+        Assert.Equal([50, 50], values); // position, puis la même devenue un appui
+    }
+
+    [Fact]
     public async Task Missing_zwift_service_means_locked()
     {
         var conn = new FakeBleConnection(new BleServiceInfo(FtmsCodec.BaseUuid(0x180F), []));

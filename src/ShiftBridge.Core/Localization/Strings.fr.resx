@@ -851,4 +851,12 @@
   <data name="Session_AvgPower" xml:space="preserve"><value>{0} W moy.</value></data>
   <data name="Notif_AlertChannelName" xml:space="preserve"><value>Alertes ShiftBridge</value></data>
   <data name="File_TextType" xml:space="preserve"><value>Texte</value></data>
+  <data name="Paddle_Play" xml:space="preserve"><value>Palettes analogiques du Zwift Play</value></data>
+  <data name="Paddle_Ride" xml:space="preserve"><value>Palettes analogiques du Zwift Ride</value></data>
+  <data name="Paddle_Threshold" xml:space="preserve"><value>Se déclenche à partir de {0} %</value></data>
+  <data name="Paddle_Left" xml:space="preserve"><value>Gauche : {0} %</value></data>
+  <data name="Paddle_Right" xml:space="preserve"><value>Droite : {0} %</value></data>
+  <data name="Paddle_LeftPressed" xml:space="preserve"><value>Gauche : {0} % (appuyée)</value></data>
+  <data name="Paddle_RightPressed" xml:space="preserve"><value>Droite : {0} % (appuyée)</value></data>
+  <data name="Paddle_Hint" xml:space="preserve"><value>Si une palette se déclenche toute seule, montez le seuil. Sans toucher aux palettes, lisez les valeurs ci-dessous et réglez le seuil au moins 15 points au-dessus.</value></data>
 </root>

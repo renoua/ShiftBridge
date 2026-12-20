@@ -39,8 +39,13 @@ public static class ZwiftConstants
     public const byte MsgClickNotification = 0x37;
     public const byte MsgDisconnect = 0xFE;
 
-    // Seuil de la palette analogique du Ride (|valeur|) : 25 chez BikeControl, à valider sur Ride réel.
+    // Seuils par défaut des palettes analogiques (|valeur|), réglables par l'utilisateur.
+    // Ride : 25 chez BikeControl, à valider sur Ride réel.
     public const int AnalogPaddleThreshold = 25;
+    public const int MinPaddleThreshold = 5;
+    public const int MaxPaddleThreshold = 100;
+    /// <summary>Points sous le seuil à partir desquels une palette tenue est relâchée.</summary>
+    public const int PaddleHysteresis = 10;
 
     // Play : le champ 8 reste autour de ±25 au repos (capture réelle : 0x2F/0x33/0x37 => -24/-26/-28)
     // et atteint ±100 à fond. Seuil à 90 pour ignorer le bruit.

@@ -6,7 +6,14 @@ namespace ShiftBridge.Core.Zwift.Parsers;
 /// <summary>Résultat de l'analyse d'une notification : boutons appuyés, ou niveau de batterie.</summary>
 public sealed record ZwiftFrame(HashSet<PhysicalButton>? Pressed, int? BatteryPercent)
 {
-    public static ZwiftFrame Buttons(HashSet<PhysicalButton> pressed) => new(pressed, null);
+    /// <summary>
+    /// Valeur brute signée (−100 à +100) des palettes analogiques présentes dans la trame. Elles ne figurent pas dans
+    /// <see cref="Pressed"/> : c'est <see cref="AnalogPaddleGate"/> qui décide, selon le seuil réglé.
+    /// </summary>
+    public IReadOnlyDictionary<PhysicalButton, int>? Analog { get; init; }
+
+    public static ZwiftFrame Buttons(HashSet<PhysicalButton> pressed, IReadOnlyDictionary<PhysicalButton, int>? analog = null) =>
+        new(pressed, null) { Analog = analog };
     public static ZwiftFrame Battery(int percent) => new(null, percent);
 }
 
@@ -32,13 +39,19 @@ public static class ZwiftFrameParser
                 return null;
 
             case ZwiftConstants.MsgPlayNotification:
-                return ZwiftFrame.Buttons(ParsePlay(body, device.Side));
+            {
+                var analog = new Dictionary<PhysicalButton, int>();
+                return ZwiftFrame.Buttons(ParsePlay(body, device.Side, analog), analog);
+            }
 
             case ZwiftConstants.MsgClickNotification:
                 return ZwiftFrame.Buttons(ParseClick(body));
 
             case ZwiftConstants.MsgRideNotification:
-                return ZwiftFrame.Buttons(ParseRide(body));
+            {
+                var analog = new Dictionary<PhysicalButton, int>();
+                return ZwiftFrame.Buttons(ParseRide(body, analog), analog);
+            }
 
             default:
                 return null;
@@ -49,7 +62,7 @@ public static class ZwiftFrameParser
     /// Play : champs varint, valeur 0 = appuyé (BTN_PRESSED). Champ 1 = manette (0 = droite).
     /// Champs 2..5 = Y/haut, Z/gauche, A/droite, B/bas ; 6 = bouton latéral (vitesse) ; 7 = on/off ; 8 = palette (zigzag).
     /// </summary>
-    internal static HashSet<PhysicalButton> ParsePlay(ReadOnlySpan<byte> body, ZwiftSide deviceSide = ZwiftSide.None)
+    internal static HashSet<PhysicalButton> ParsePlay(ReadOnlySpan<byte> body, ZwiftSide deviceSide, Dictionary<PhysicalButton, int> analog)
     {
         var fields = ProtoReader.ReadFields(body);
         // Le côté vient de l'annonce BLE quand il est connu (plus fiable que le champ 1) ;
@@ -76,8 +89,7 @@ public static class ZwiftFrameParser
                 case 6 when down: pressed.Add(right ? PhysicalButton.RightShiftUp : PhysicalButton.LeftShiftDown); break;
                 // Champ 7 = bouton On/Off.
                 case 7 when down: pressed.Add(right ? PhysicalButton.RightOnOff : PhysicalButton.LeftOnOff); break;
-                case 8 when Math.Abs(f.AsZigZag()) >= ZwiftConstants.PlayAnalogThreshold:
-                    pressed.Add(right ? PhysicalButton.RightPaddle : PhysicalButton.LeftPaddle); break;
+                case 8: analog[right ? PhysicalButton.RightPaddle : PhysicalButton.LeftPaddle] = (int)f.AsZigZag(); break;
             }
         }
         return pressed;
@@ -102,7 +114,7 @@ public static class ZwiftFrameParser
     /// Ride / Click v2 : champ 1 = buttonMap (actif bas), champs 2 et 3 = groupes analogiques
     /// {1: emplacement (0 gauche, 1 droite), 2: valeur zigzag}.
     /// </summary>
-    internal static HashSet<PhysicalButton> ParseRide(ReadOnlySpan<byte> body)
+    internal static HashSet<PhysicalButton> ParseRide(ReadOnlySpan<byte> body, Dictionary<PhysicalButton, int> analog)
     {
         var pressed = new HashSet<PhysicalButton>();
         foreach (var f in ProtoReader.ReadFields(body))
@@ -137,12 +149,8 @@ public static class ZwiftFrameParser
                     if (sub.Number == 1) location = (long)sub.Varint;
                     else if (sub.Number == 2) value = sub.AsZigZag();
                 }
-                if (location is not null && value is not null
-                    && Math.Abs(value.Value) >= ZwiftConstants.AnalogPaddleThreshold)
-                {
-                    if (location == 0) pressed.Add(PhysicalButton.LeftPaddle);
-                    else if (location == 1) pressed.Add(PhysicalButton.RightPaddle);
-                }
+                if (location is 0 or 1 && value is not null)
+                    analog[location == 0 ? PhysicalButton.LeftPaddle : PhysicalButton.RightPaddle] = (int)value.Value;
             }
         }
         return pressed;

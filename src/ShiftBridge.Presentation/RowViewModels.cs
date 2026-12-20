@@ -48,6 +48,52 @@ public sealed record ClickV2ModeOption(ClickV2Mode Mode, string Name)
     public override string ToString() => Name;
 }
 
+/// <summary>Réglage du seuil des palettes analogiques d'un modèle, avec la position en direct des deux palettes.</summary>
+public sealed partial class PaddleSettingViewModel : ObservableObject
+{
+    private readonly Action<PaddleSettingViewModel> _changed;
+    private int _threshold;
+
+    public PaddleSettingViewModel(ZwiftModel model, string title, int threshold, Action<PaddleSettingViewModel> changed)
+    {
+        Model = model; Title = title; _threshold = threshold; _changed = changed;
+    }
+
+    public ZwiftModel Model { get; }
+    public string Title { get; }
+    /// <summary>Ce modèle a déjà été connecté : le réglage a un sens.</summary>
+    [ObservableProperty] private bool _isVisible;
+
+    /// <summary>Liée à un curseur (0 à 100, comme les jauges) : arrondie au pas de 5 et jamais sous le minimum.</summary>
+    public double Threshold
+    {
+        get => _threshold;
+        set
+        {
+            int percent = Math.Clamp((int)Math.Round(value / 5) * 5, ZwiftConstants.MinPaddleThreshold, ZwiftConstants.MaxPaddleThreshold);
+            bool changed = percent != _threshold;
+            _threshold = percent;
+            if (changed || percent != value) OnPropertyChanged(); // replace le curseur sur le cran retenu
+            if (!changed) return;
+            OnPropertyChanged(nameof(ThresholdText));
+            _changed(this);
+        }
+    }
+
+    public int ThresholdPercent => _threshold;
+    public string ThresholdText => Loc.Fmt(Strings.Paddle_Threshold, _threshold);
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LeftText), nameof(LeftProgress))] private int _leftValue;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RightText), nameof(RightProgress))] private int _rightValue;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LeftText))] private bool _leftPressed;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RightText))] private bool _rightPressed;
+
+    public double LeftProgress => LeftValue / 100.0;
+    public double RightProgress => RightValue / 100.0;
+    public string LeftText => Loc.Fmt(LeftPressed ? Strings.Paddle_LeftPressed : Strings.Paddle_Left, LeftValue);
+    public string RightText => Loc.Fmt(RightPressed ? Strings.Paddle_RightPressed : Strings.Paddle_Right, RightValue);
+}
+
 /// <summary>Un cran de la barre des vitesses de la superposition.</summary>
 public sealed record GearSegment(int Number, bool IsCurrent, bool IsBelow);
 

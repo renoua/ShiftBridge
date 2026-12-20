@@ -67,6 +67,9 @@ public sealed partial class MainViewModel : ObservableObject
         var inspectorRefresh = new CoalescedRefresh(ui, RefreshInspector);
         _bridge.Inspector.DevicesChanged += inspectorRefresh.Request;
         _bridge.Inspector.CaptureChanged += inspectorRefresh.Request;
+        // Les palettes changent ~30 fois par seconde : jauges regroupées elles aussi.
+        var paddleRefresh = new CoalescedRefresh(ui, RefreshPaddles);
+        _bridge.PaddleChanged += (model, paddle, value, pressed) => OnPaddleChanged(model, paddle, value, pressed, paddleRefresh.Request);
         _bridge.TransportsChanged += () => OnUi(RefreshTransportStatus);
         _bridge.ActiveProfileChanged += () => OnUi(() => { RefreshProfiles(); RefreshSummaries(); SyncTrainerSettingsFromBridge(); });
         _bridge.GearChanged += () => OnUi(RefreshGear);

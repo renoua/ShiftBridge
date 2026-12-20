@@ -191,6 +191,26 @@
                                       HorizontalAlignment="Left" MinWidth="360" AutomationProperties.Name="{x:Static loc:Strings.ClickV2_Label}" />
                             <TextBlock Text="{x:Static loc:Strings.ClickV2_Hint}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         </StackPanel>
+                        <ItemsControl ItemsSource="{Binding PaddleSettings}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,14,0,0" Width="360" HorizontalAlignment="Left"
+                                                Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="{Binding Title}" />
+                                        <TextBlock Text="{Binding ThresholdText}" Style="{StaticResource Caption}" Margin="0,2,0,2" />
+                                        <Slider Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Threshold}"
+                                                AutomationProperties.Name="{Binding Title}" />
+                                        <ProgressBar Maximum="100" Value="{Binding LeftValue, Mode=OneWay}" Height="6"
+                                                     Foreground="{StaticResource Accent}" Background="{StaticResource Border}" BorderThickness="0" AutomationProperties.Name="{Binding LeftText}" />
+                                        <TextBlock Text="{Binding LeftText}" Style="{StaticResource Caption}" Margin="0,2,0,4" />
+                                        <ProgressBar Maximum="100" Value="{Binding RightValue, Mode=OneWay}" Height="6"
+                                                     Foreground="{StaticResource Accent}" Background="{StaticResource Border}" BorderThickness="0" AutomationProperties.Name="{Binding RightText}" />
+                                        <TextBlock Text="{Binding RightText}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                        <TextBlock Text="{x:Static loc:Strings.Paddle_Hint}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <CheckBox Content="{x:Static loc:Strings.Axs_AdvancedLabel}" IsChecked="{Binding SramAxsAdvanced}" Margin="0,14,0,0" />
                         <TextBlock Text="{x:Static loc:Strings.Axs_AdvancedHint}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <TextBlock Text="{x:Static loc:Strings.Ltwoo_PinLabel}" Margin="0,14,0,4" />

@@ -851,4 +851,12 @@
   <data name="Session_AvgPower" xml:space="preserve"><value>{0} W average</value></data>
   <data name="Notif_AlertChannelName" xml:space="preserve"><value>ShiftBridge alerts</value></data>
   <data name="File_TextType" xml:space="preserve"><value>Text</value></data>
+  <data name="Paddle_Play" xml:space="preserve"><value>Zwift Play analog paddles</value></data>
+  <data name="Paddle_Ride" xml:space="preserve"><value>Zwift Ride analog paddles</value></data>
+  <data name="Paddle_Threshold" xml:space="preserve"><value>Triggers from {0}%</value></data>
+  <data name="Paddle_Left" xml:space="preserve"><value>Left: {0}%</value></data>
+  <data name="Paddle_Right" xml:space="preserve"><value>Right: {0}%</value></data>
+  <data name="Paddle_LeftPressed" xml:space="preserve"><value>Left: {0}% (pressed)</value></data>
+  <data name="Paddle_RightPressed" xml:space="preserve"><value>Right: {0}% (pressed)</value></data>
+  <data name="Paddle_Hint" xml:space="preserve"><value>If a paddle triggers on its own, raise the threshold. Leave the paddles alone, read the values below and set the threshold at least 15 points higher.</value></data>
 </root>

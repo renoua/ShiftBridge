@@ -87,6 +87,23 @@
                       AutomationProperties.Name="{x:Static loc:Strings.ClickV2_Label}" />
             <TextBlock Text="{x:Static loc:Strings.ClickV2_Hint}" TextWrapping="Wrap" Opacity="0.7" />
           </StackPanel>
+          <ItemsControl ItemsSource="{Binding PaddleSettings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PaddleSettingViewModel">
+                <StackPanel Spacing="4" IsVisible="{Binding IsVisible}">
+                  <TextBlock Text="{Binding Title}" />
+                  <TextBlock Text="{Binding ThresholdText}" Opacity="0.7" />
+                  <Slider Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" Value="{Binding Threshold}"
+                          AutomationProperties.Name="{Binding Title}" />
+                  <ProgressBar Maximum="100" Value="{Binding LeftValue}" />
+                  <TextBlock Text="{Binding LeftText}" Opacity="0.7" />
+                  <ProgressBar Maximum="100" Value="{Binding RightValue}" />
+                  <TextBlock Text="{Binding RightText}" Opacity="0.7" />
+                  <TextBlock Text="{x:Static loc:Strings.Paddle_Hint}" TextWrapping="Wrap" Opacity="0.7" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <CheckBox Content="{x:Static loc:Strings.Axs_AdvancedLabel}" IsChecked="{Binding SramAxsAdvanced}" ToolTip.Tip="{x:Static loc:Strings.Axs_AdvancedHint}" />
           <TextBlock Text="{x:Static loc:Strings.Ltwoo_PinLabel}" />
           <TextBox Text="{Binding LtwooPin}" MaxLength="3" Width="100" HorizontalAlignment="Left" ToolTip.Tip="{x:Static loc:Strings.Ltwoo_PinHint}" />

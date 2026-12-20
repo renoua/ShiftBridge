@@ -80,6 +80,7 @@ public sealed partial class MainViewModel
             ("Clavier et télécommandes HID", HasLocalInput ? (_config.KeyboardInputEnabled ? "oui" : "non") : "non disponible"),
             ("Manettes de jeu", HasLocalInput ? (_config.GamepadInputEnabled ? "oui" : "non") : "non disponible"),
             ("Mode Click v2", _config.ClickV2Mode.ToString()),
+            ("Seuils palettes Play / Ride", $"{_config.PlayPaddleThreshold} % / {_config.RidePaddleThreshold} %"),
             ("SRAM AXS avancé", _config.SramAxsAdvanced ? "oui" : "non"),
             ("Langue / unités", $"{_config.Language ?? "auto"} / {_config.Units}"),
         };

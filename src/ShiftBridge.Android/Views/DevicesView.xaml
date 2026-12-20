@@ -114,6 +114,22 @@
                                     SelectedItem="{Binding SelectedClickV2Mode}" SemanticProperties.Description="{x:Static loc:Strings.ClickV2_Label}" />
                             <Label Text="{x:Static loc:Strings.ClickV2_Hint}" Style="{StaticResource Caption}" />
                         </VerticalStackLayout>
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding PaddleSettings}" Spacing="10">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PaddleSettingViewModel">
+                                    <VerticalStackLayout Spacing="4" IsVisible="{Binding IsVisible}">
+                                        <Label Text="{Binding Title}" />
+                                        <Label Text="{Binding ThresholdText}" Style="{StaticResource Caption}" />
+                                        <Slider Maximum="100" Minimum="0" Value="{Binding Threshold}" SemanticProperties.Description="{Binding Title}" />
+                                        <ProgressBar Progress="{Binding LeftProgress}" />
+                                        <Label Text="{Binding LeftText}" Style="{StaticResource Caption}" />
+                                        <ProgressBar Progress="{Binding RightProgress}" />
+                                        <Label Text="{Binding RightText}" Style="{StaticResource Caption}" />
+                                        <Label Text="{x:Static loc:Strings.Paddle_Hint}" Style="{StaticResource Caption}" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
                         <HorizontalStackLayout Spacing="10">
                             <Switch IsToggled="{Binding SramAxsAdvanced}" VerticalOptions="Center" SemanticProperties.Description="{x:Static loc:Strings.Axs_AdvancedLabel}" />
                             <Label Text="{x:Static loc:Strings.Axs_AdvancedLabel}" VerticalOptions="Center" />
