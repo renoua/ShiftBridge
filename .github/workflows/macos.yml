@@ -22,6 +22,9 @@ jobs:
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # Cible macOS figée : le workload le plus récent prend sinon la dernière (27.3), dont l'Xcode n'est pas sur le runner
+      # (erreur MT0179). À relever quand le runner proposera l'Xcode correspondant.
+      MACOS_SDK: '26.0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,13 +33,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      # Sans global.json, le SDK le plus récent du runner (.NET 11) l'emporte et son workload macOS réclame un Xcode absent
-      # (erreur MT0179). On reste sur le SDK 10, celui du projet.
-      - name: SDK .NET 10
-        run: |
-          printf '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }\n' > global.json
-          dotnet --version
 
       - name: Workload macOS
         run: dotnet workload install macos
@@ -48,7 +44,7 @@ jobs:
         run: |
           # Le runner peut contenir des packs d'autres versions de .NET (ex. net11.0_27.2) : on ne garde que celui du projet.
           tfm="$(sed -n 's|.*<TargetFramework>\(net[0-9.]*\)-macos</TargetFramework>.*|\1|p' src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj)"
-          pack="$(ls -d "${DOTNET_ROOT:-$HOME/.dotnet}"/packs/Microsoft.macOS.Sdk."$tfm"_* | sort -V | tail -1)"
+          pack="$(ls -d "${DOTNET_ROOT:-$HOME/.dotnet}"/packs/Microsoft.macOS.Sdk."$tfm"_"$MACOS_SDK" | sort -V | tail -1)"
           [ -n "$tfm" ] && [ -n "$pack" ] || { echo "::error::Pack Microsoft.macOS.Sdk introuvable pour '$tfm'"; exit 1; }
           want="${pack##*_}"
           echo "Pack : $pack → Xcode $want attendu"
@@ -77,7 +73,7 @@ jobs:
 
       # ValidateXcodeVersion=false : l'Xcode choisi ci-dessus peut différer du workload d'un correctif (ex. 26.0.1 au lieu de 26.0).
       - name: Compilation
-        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false
+        run: dotnet build src/ShiftBridge.MacOS/ShiftBridge.MacOS.csproj -c Release -p:ValidateXcodeVersion=false -p:TargetPlatformVersion="$MACOS_SDK"
 
       - name: DMG
         run: |
