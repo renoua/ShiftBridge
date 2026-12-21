@@ -80,6 +80,61 @@ public class NativeModeProxyTests
     }
 
     [Fact]
+    public void Native_gear_offset_zero_leaves_the_table_ratio_untouched()
+    {
+        var model = new VirtualShiftingModel();
+        for (int g = 1; g <= model.Ratios.Length; g++)
+            Assert.Equal(model.RatioFor(g), model.NativeRatioFor(g, 0));
+    }
+
+    [Fact]
+    public void Native_gear_offset_moves_the_ratio_by_whole_steps_and_is_clamped()
+    {
+        var model = new VirtualShiftingModel();
+        double r12 = model.RatioFor(12);
+        Assert.InRange(model.NativeRatioFor(12, -4), 1.65, 1.90);             // ~4 vitesses plus facile (2,40 → ~1,7–1,9)
+        Assert.True(model.NativeRatioFor(12, 2) > r12);
+        Assert.True(model.NativeRatioFor(12, -1) < r12);
+        // Les décalages se composent : -4 puis -4 = -8
+        Assert.Equal(model.NativeRatioFor(12, -8), model.NativeRatioFor(12, -4) * (model.NativeRatioFor(12, -4) / r12), 9);
+        // Borné à ±8 : au-delà, même résultat qu'à la limite
+        Assert.Equal(model.NativeRatioFor(12, -8), model.NativeRatioFor(12, -50));
+        Assert.Equal(model.NativeRatioFor(12, 8), model.NativeRatioFor(12, 50));
+    }
+
+    [Fact]
+    public void Config_defaults_to_no_native_correction_and_roundtrips_it()
+    {
+        Assert.Equal(0, new Core.Config.AppConfig().NativeGearOffset);
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "config.json");
+            Core.Config.ConfigStore.Save(new Core.Config.AppConfig { NativeGearOffset = -4 }, path);
+            Assert.Equal(-4, Core.Config.ConfigStore.Load(path).NativeGearOffset);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Native_gear_offset_changes_the_ratio_sent_to_the_trainer_but_not_the_displayed_gear()
+    {
+        await using var trainer = new FakeTrainer { WithZwiftService = true };
+        var model = new VirtualShiftingModel();
+        var (up, proxy, app) = await SetupAsync(trainer, model);
+        await using var _1 = up; await using var _2 = proxy; await using var _3 = app;
+
+        await app.WriteAsync(FtmsCodec.ControlPoint, SimFlat);
+        proxy.NativeGearOffset = -4;
+        await proxy.ReapplyAsync();
+
+        double expectedRatio = model.NativeRatioFor(12, -4);
+        string expected = Convert.ToHexString(ZwiftTrainerCodec.EncodePhysical(expectedRatio));
+        await Until(() => trainer.NativeWritesHex().Contains(expected));
+        Assert.Equal(12, model.Gear);                                              // le rapport affiché ne bouge pas
+    }
+
+    [Fact]
     public async Task Power_reaches_the_app_unchanged_and_in_order_during_a_burst_of_gear_changes()
     {
         await using var trainer = new FakeTrainer { WithZwiftService = true };

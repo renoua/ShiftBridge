@@ -72,6 +72,7 @@ public sealed partial class MainViewModel
             ("Vitesse", $"{_bridge.Gear.Gear}/{_bridge.Gear.GearCount}, rapport {_bridge.GearRatio:0.00}, braquet {_bridge.Drivetrain}"),
             ("L'appli gère les vitesses", _bridge.AppHandlesShifting ? "oui" : "non"),
             ("Mode natif Zwift", _config.NativeZwiftMode ? "oui" : "non"),
+            ("Correction du rapport natif", $"{_config.NativeGearOffset} vitesse(s)"),
             ("Pente seule", _config.SlopeOnlyMode ? "oui" : "non"),
             ("Rapport envoyé à l'appli", _config.ReportGearToApp ? "oui" : "non"),
             ("Profil actif", _bridge.ActiveProfileKey.Length > 0 ? _bridge.ActiveProfileKey : "par défaut"),

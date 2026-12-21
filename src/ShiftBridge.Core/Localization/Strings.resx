@@ -573,6 +573,8 @@
   <data name="Trainer_GearCountTip" xml:space="preserve"><value>Fewer gears means bigger steps between them. The range stays the same, from the lightest to the hardest gear. Your current gear moves to the same place on the scale.</value></data>
   <data name="Trainer_ReportGear" xml:space="preserve"><value>Also send the gear to the app</value></data>
   <data name="Trainer_ReportGearTip" xml:space="preserve"><value>Experimental (OpenBikeControl “Gear Set”). An app may ignore it, or apply it to its own simulation: if resistance doubles, turn this option off and keep the overlay display.</value></data>
+  <data name="Trainer_NativeOffset" xml:space="preserve"><value>Native gear correction (gears)</value></data>
+  <data name="Trainer_NativeOffsetTip" xml:space="preserve"><value>Shifts the gear sent to the trainer in native mode by this many gears (negative = easier, from -8 to 8, 0 = no correction). In native mode the trainer uses its own reference chainring/cog, so the drivetrain set here is not applied: if every gear feels harder than the same gearing without ShiftBridge, enter a negative value (e.g. -4).</value></data>
   <data name="Trainer_SlopeOnly" xml:space="preserve"><value>Slope only</value></data>
   <data name="Trainer_SlopeOnlyTip" xml:space="preserve"><value>Turn on if your trainer ignores rolling resistance and drag in the simulation.</value></data>
   <data name="Trainer_AppShifts" xml:space="preserve"><value>Let the app handle gears</value></data>

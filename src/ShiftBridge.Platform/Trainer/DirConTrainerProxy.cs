@@ -733,7 +733,15 @@ public sealed class DirConTrainerProxy : IAsyncDisposable
 
     // ---------- Mode natif Zwift ----------
 
-    private double CurrentRatio() => _model.RatioFor(_model.Gear);
+    private double CurrentRatio() => _model.NativeRatioFor(_model.Gear, NativeGearOffset);
+
+    /// <summary>Correction du rapport envoyé en mode natif (en vitesses, 0 = aucune). Voir <see cref="VirtualShiftingModel.NativeRatioFor"/>.</summary>
+    public int NativeGearOffset
+    {
+        get => _nativeGearOffset;
+        set => _nativeGearOffset = Math.Clamp(value, -VirtualShiftingModel.MaxNativeGearOffset, VirtualShiftingModel.MaxNativeGearOffset);
+    }
+    private volatile int _nativeGearOffset;
 
     private async Task TryStartNativeAsync()
     {

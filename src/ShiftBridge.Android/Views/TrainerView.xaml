@@ -195,6 +195,14 @@
                             </HorizontalStackLayout>
                             <Label Text="{Binding NativeStatus}" Style="{StaticResource Caption}" />
 
+                            <HorizontalStackLayout Spacing="10">
+                                <VerticalStackLayout WidthRequest="140">
+                                    <Label Text="{x:Static loc:Strings.Trainer_NativeOffset}" Style="{StaticResource Caption}" />
+                                    <Entry Text="{Binding NativeGearOffsetText}" Keyboard="Numeric" SemanticProperties.Description="{x:Static loc:Strings.Trainer_NativeOffset}" />
+                                </VerticalStackLayout>
+                                <ctl:InfoButton Heading="{x:Static loc:Strings.Trainer_NativeOffset}" Message="{x:Static loc:Strings.Trainer_NativeOffsetTip}" VerticalOptions="End" />
+                            </HorizontalStackLayout>
+
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                                 <VerticalStackLayout>
                                     <Label Text="{Binding RiderWeightLabel}" Style="{StaticResource Caption}" />

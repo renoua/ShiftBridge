@@ -59,6 +59,18 @@ public sealed partial class MainViewModel
         SaveConfig();
     }
 
+    // Correction du rapport envoyé en mode natif (en vitesses, négatif = plus facile). Texte libre : « - » seul ou champ vide sont
+    // des saisies intermédiaires, ignorées jusqu'à ce qu'un entier valide soit tapé.
+    [ObservableProperty] private string _nativeGearOffsetText = "0";
+
+    partial void OnNativeGearOffsetTextChanged(string value)
+    {
+        if (_loading) return;
+        if (!int.TryParse(value?.Trim().Replace('−', '-'), out int offset)) return;
+        _bridge.SetNativeGearOffset(offset);
+        SaveConfig();
+    }
+
     /// <summary>
     /// Attend une opération lancée depuis une case à cocher : une erreur (trainer injoignable…) est écrite au journal au lieu
     /// d'être perdue, et l'état du trainer est rafraîchi pour refléter ce qui a réellement été appliqué.

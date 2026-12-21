@@ -1035,6 +1035,22 @@ public sealed class BridgeService : IAsyncDisposable
     public bool TrainerNativeActive => _proxy?.NativeActive == true;
     public bool NativeZwiftMode => Config.NativeZwiftMode;
 
+    public int NativeGearOffset => Config.NativeGearOffset;
+
+    /// <summary>Correction du rapport envoyé en mode natif (en vitesses). Renvoyée aussitôt au trainer si le canal natif est actif.</summary>
+    public void SetNativeGearOffset(int offset)
+    {
+        offset = Math.Clamp(offset, -VirtualShiftingModel.MaxNativeGearOffset, VirtualShiftingModel.MaxNativeGearOffset);
+        if (Config.NativeGearOffset == offset) return;
+        Config.NativeGearOffset = offset;
+        if (_proxy is { } p)
+        {
+            p.NativeGearOffset = offset;
+            if (p.NativeActive) _ = p.ReapplyAsync();
+        }
+        Log?.Invoke($"Correction du rapport natif : {offset:+0;-0;0} vitesse(s)");
+    }
+
     /// <summary>Active/désactive le mode natif ; appliqué aussitôt si le proxy tourne (repli FTMS si le trainer ne le supporte pas).</summary>
     public async Task SetNativeZwiftModeAsync(bool enabled)
     {
@@ -1280,6 +1296,7 @@ public sealed class BridgeService : IAsyncDisposable
         {
             Enabled = !_appHandlesShifting, // l'appli gère les vitesses : relais pur
             NativeZwiftMode = Config.NativeZwiftMode,
+            NativeGearOffset = Config.NativeGearOffset,
             RiderWeightKg = Config.RiderWeightKg,
             BikeWeightKg = Config.BikeWeightKg,
             HeartRate = _hrSource,

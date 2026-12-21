@@ -84,7 +84,9 @@ public sealed partial class MainViewModel
                 => play || ride || clickV2,
             PhysicalButton.LeftShiftUp => ride || clickV2,
             PhysicalButton.RightShiftDown => ride,
-            // Bouton latéral du Play gauche, palettes, power-up et marche / arrêt.
+            // Le power-up n'existe que sur le Ride (bits du buttonMap) : le Play ne l'émet jamais.
+            PhysicalButton.LeftPowerUp or PhysicalButton.RightPowerUp => ride,
+            // Bouton latéral du Play gauche, palettes et marche / arrêt.
             _ => play || ride,
         };
     }

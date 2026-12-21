@@ -573,6 +573,8 @@
   <data name="Trainer_GearCountTip" xml:space="preserve"><value>Moins de vitesses = des écarts plus grands entre elles. La plage reste la même, du rapport le plus léger au plus dur. Votre vitesse actuelle se place au même endroit de l'échelle.</value></data>
   <data name="Trainer_ReportGear" xml:space="preserve"><value>Envoyer aussi la vitesse à l'appli</value></data>
   <data name="Trainer_ReportGearTip" xml:space="preserve"><value>Expérimental (OpenBikeControl « Gear Set »). Une appli peut l'ignorer, ou l'appliquer à sa propre simulation : si la résistance double, désactivez cette option et gardez l'affichage par-dessus le jeu.</value></data>
+  <data name="Trainer_NativeOffset" xml:space="preserve"><value>Correction du rapport natif (vitesses)</value></data>
+  <data name="Trainer_NativeOffsetTip" xml:space="preserve"><value>Décale de ce nombre de vitesses le rapport envoyé au trainer en mode natif (négatif = plus facile, de -8 à 8, 0 = aucune correction). En natif, le trainer applique son propre braquet de référence : le braquet réglé ici n'est pas appliqué. Si chaque vitesse paraît plus dure que le même braquet sans ShiftBridge, saisissez une valeur négative (par ex. -4).</value></data>
   <data name="Trainer_SlopeOnly" xml:space="preserve"><value>Pente seule</value></data>
   <data name="Trainer_SlopeOnlyTip" xml:space="preserve"><value>À activer si votre trainer ignore le roulement et la traînée de la simulation.</value></data>
   <data name="Trainer_AppShifts" xml:space="preserve"><value>Laisser l'appli gérer les vitesses</value></data>

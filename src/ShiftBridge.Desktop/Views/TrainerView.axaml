@@ -98,6 +98,10 @@
         <StackPanel Spacing="8">
           <CheckBox Content="{x:Static loc:Strings.Trainer_Native}" IsChecked="{Binding NativeZwiftMode}" ToolTip.Tip="{x:Static loc:Strings.Trainer_NativeTip}" />
           <TextBlock Classes="detail" Text="{Binding NativeStatus}" />
+          <StackPanel Spacing="4" ToolTip.Tip="{x:Static loc:Strings.Trainer_NativeOffsetTip}">
+            <TextBlock Classes="detail" Text="{x:Static loc:Strings.Trainer_NativeOffset}" />
+            <TextBox Text="{Binding NativeGearOffsetText}" Width="110" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static loc:Strings.Trainer_NativeOffset}" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <StackPanel Spacing="4">
               <TextBlock Classes="detail" Text="{Binding RiderWeightLabel}" />

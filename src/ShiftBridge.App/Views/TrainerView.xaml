@@ -195,6 +195,16 @@
                             </StackPanel>
                             <TextBlock Text="{Binding NativeStatus}" Style="{StaticResource Caption}" Margin="50,4,0,12" />
 
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Text="{x:Static loc:Strings.Trainer_NativeOffset}" Style="{StaticResource Caption}" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding NativeGearOffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="{x:Static loc:Strings.Trainer_NativeOffset}" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource InfoIcon}" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                           ToolTip="{x:Static loc:Strings.Trainer_NativeOffsetTip}" />
+                            </StackPanel>
+
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <StackPanel Margin="0,0,16,0">
                                     <TextBlock Text="{Binding RiderWeightLabel}" Style="{StaticResource Caption}" Margin="0,0,0,4" />

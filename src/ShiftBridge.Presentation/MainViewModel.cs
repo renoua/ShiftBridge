@@ -86,6 +86,7 @@ public sealed partial class MainViewModel : ObservableObject
         _useBluetooth = _config.TrainerTransport == "ble";
         _slopeOnlyMode = _config.SlopeOnlyMode;
         _nativeZwiftMode = _config.NativeZwiftMode;
+        _nativeGearOffsetText = _config.NativeGearOffset.ToString();
         _appHandlesShifting = _config.AppHandlesShifting;
         _reportGearToApp = _config.ReportGearToApp;
         _controllerVibration = _config.ControllerVibration;

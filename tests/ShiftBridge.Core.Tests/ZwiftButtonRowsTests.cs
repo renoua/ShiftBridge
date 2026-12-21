@@ -30,6 +30,15 @@ public class ZwiftButtonRowsTests
     }
 
     [Fact]
+    public void PowerUp_SeulementSurRide()
+    {
+        PhysicalButton[] powerUps = [PhysicalButton.LeftPowerUp, PhysicalButton.RightPowerUp];
+        Assert.All(powerUps, b => Assert.DoesNotContain(b, Shown(ZwiftModel.Play)));
+        Assert.All(powerUps, b => Assert.DoesNotContain(b, Shown(ZwiftModel.ClickV2)));
+        Assert.All(powerUps, b => Assert.Contains(b, Shown(ZwiftModel.Ride)));
+    }
+
+    [Fact]
     public void Click_NeProposeQuePlusEtMoins() =>
         Assert.Equal([PhysicalButton.ClickPlus, PhysicalButton.ClickMinus], Shown(ZwiftModel.Click));
 

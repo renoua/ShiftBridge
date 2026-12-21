@@ -99,6 +99,11 @@ public sealed class AppConfig
     /// </summary>
     public bool NativeZwiftMode { get; set; } = true;
     /// <summary>
+    /// Correction du rapport envoyé au trainer en mode natif, en vitesses (négatif = plus facile ; 0 = rapport de la table, sans
+    /// correction). Le trainer applique son propre braquet de référence, que le braquet réglé ne rectifie pas en natif.
+    /// </summary>
+    public int NativeGearOffset { get; set; }
+    /// <summary>
     /// Vrai : l'appli d'entraînement gère ses propres vitesses virtuelles (le proxy relaie le trainer sans rien modifier, + et −
     /// lui sont transmis). Faux (défaut) : ShiftBridge applique les vitesses au trainer.
     /// </summary>

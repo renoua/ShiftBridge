@@ -95,6 +95,24 @@ public sealed class VirtualShiftingModel
         return table[Math.Clamp(gear, 1, table.Length) - 1];
     }
 
+    public const int MaxNativeGearOffset = 8;
+
+    /// <summary>
+    /// Rapport à envoyer au trainer en MODE NATIF : celui de la table, décalé de <paramref name="offset"/> vitesses (négatif = plus
+    /// facile). Le trainer suppose son propre braquet physique, que le braquet réglé ici ne corrige pas en natif : ce décalage
+    /// sert à rattraper l'écart ressenti. Un décalage est un multiple de l'écart géométrique moyen entre deux rapports voisins de
+    /// la table courante ; 0 rend exactement <see cref="RatioFor"/>.
+    /// </summary>
+    public double NativeRatioFor(int gear, int offset)
+    {
+        var table = Ratios;
+        double ratio = table[Math.Clamp(gear, 1, table.Length) - 1];
+        offset = Math.Clamp(offset, -MaxNativeGearOffset, MaxNativeGearOffset);
+        if (offset == 0 || table.Length < 2) return ratio;
+        double step = Math.Pow(table[^1] / table[0], 1.0 / (table.Length - 1));
+        return ratio * Math.Pow(step, offset);
+    }
+
     /// <summary>Rapport courant (1..N).</summary>
     public int Gear { get; set; }
 
